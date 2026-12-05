@@ -617,6 +617,29 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     window.__saDlTransport = true;
   }
 
+  /* 清空歌词：交还给原生显示（官方在无歌词时有「暂无歌词」占位） */
+  function clearLyrics() {
+    S.lines = [];
+    S.lastContent = null;
+    needPush = false;
+    pushedOnce = false;
+    window.__saDlLines = 0;
+    window.__saDlClears = (window.__saDlClears || 0) + 1;
+    if (player) {
+      try {
+        player.setLyricLines([], 0);
+      } catch (e) {}
+    }
+    document.documentElement.classList.remove('sa-dl-on');
+  }
+
+  /* 纯音乐可能没有封面，别让上一首的封面留在框里 */
+  function clearCover() {
+    lastCover = '';
+    if (coverBox) coverBox.style.backgroundImage = '';
+    if (coverEl) coverEl.style.backgroundImage = '';
+  }
+
   function ingest(s) {
     if (!s || typeof s !== 'object') return;
     S.durationMs = (s.durationSeconds || 0) * 1000;
@@ -643,28 +666,39 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
 
     const md = s.mediaDetail || {};
     const pl = md.playable || {};
-    const key = pl.key || pl.id || '';
+    const key = pl.key || pl.id || md.id || pl.name || md.name || '';
+    const trackChanged = !!key && key !== S.trackKey;
+    if (key) S.trackKey = key;
+
     const url = coverUrl(pl.cover_url);
     if (url && url !== S.cover) {
       S.cover = url;
       setCover(url);
+    } else if (!url && trackChanged) {
+      S.cover = '';
+      clearCover();
     }
 
     const lyric = md.lyrics;
-    const content = lyric && lyric.content;
-    if (content && content !== S.lastContent) {
-      const trackChanged = key && key !== S.trackKey;
-      const prevCount = S.lines.length;
-      const parsed = parseLyrics(content, lyric.translations);
-      const sameShape = !trackChanged && prevCount === parsed.length && prevCount > 0;
-      S.lastContent = content;
-      S.trackKey = key || S.trackKey;
-      if (!sameShape) {
-        S.lines = parsed;
-        needPush = true;
-        window.__saDlLines = parsed.length;
-      }
+    const content = (lyric && lyric.content) || '';
+    if (!content) {
+      /* 纯音乐 / 暂无歌词：必须把上一首的歌词清掉，否则会原封不动串到这一首里。
+         切歌途中（isLoading）先不动，等加载结束再确认。 */
+      if (S.lines.length && (trackChanged || !s.isLoading)) clearLyrics();
+      return;
     }
+    if (content === S.lastContent) return;
+
+    const parsed = parseLyrics(content, lyric.translations);
+    S.lastContent = content;
+    if (!parsed.length) {
+      /* 有歌词文本但解析不出任何一行（纯音乐占位之类），同样清掉 */
+      if (S.lines.length) clearLyrics();
+      return;
+    }
+    S.lines = parsed;
+    needPush = true;
+    window.__saDlLines = parsed.length;
   }
 
   function seekSeconds(sec) {
@@ -1070,6 +1104,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             'tp=' + (window.__saDlTransport ? 1 : 0),
             'msg=' + (window.__saDlMsgN || 0),
             'lines=' + S.lines.length,
+            'clr=' + (window.__saDlClears || 0),
             'push=' + (pushedOnce ? 1 : 0),
             'flow=' + (flow ? 1 : 0),
             'play=' + (S.playing ? 1 : 0),
