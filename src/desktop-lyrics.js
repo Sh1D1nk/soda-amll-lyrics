@@ -165,30 +165,64 @@ function coverUrl(cover) {
   return `${(cover.urls && cover.urls[0]) || ''}${cover.uri}~${tpl}`;
 }
 
-const softCache = new Map();
+/* ---------------- 封面图加载 ---------------- */
 
-function softCover(url) {
-  if (softCache.has(url)) return softCache.get(url);
-  const p = new Promise((resolve) => {
+/* 窗口里封面最大 110px，200px 的源图足够清晰；
+   流体背景本身是重度模糊的，柔化背景只取 24px 缩略图，
+   所以一律按 200px 请求，比原来 600px 少 89% 的数据量 */
+const COVER_PX = 200;
+
+/* 把官方 600x600 的后缀换成小尺寸；不匹配就原样返回 */
+function sized(url, size) {
+  if (!url || !size) return url;
+  let out = url.replace(/-crop-center:\d+:\d+/, `-crop-center:${size}:${size}`);
+  if (out === url) out = url.replace(/_(\d+)x(\d+)\./, `_${size}x${size}.`);
+  return out;
+}
+
+function loadOne(url, cors) {
+  return new Promise((resolve) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const n = 24;
-        const cv = document.createElement('canvas');
-        cv.width = n;
-        cv.height = n;
-        cv.getContext('2d').drawImage(img, 0, 0, n, n);
-        resolve(cv.toDataURL('image/jpeg', 0.7));
-      } catch (e) {
-        resolve('');
-      }
-    };
-    img.onerror = () => resolve('');
+    if (cors) img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
     img.src = url;
   });
-  softCache.set(url, p);
+}
+
+/* 同一张图全局只下载、解码一次：可见封面 / 柔化背景 / 流体背景共用 */
+const imgCache = new Map();
+
+function loadCover(url, size) {
+  if (!url) return Promise.resolve(null);
+  const key = `${size}|${url}`;
+  const hit = imgCache.get(key);
+  if (hit) return hit;
+  const small = sized(url, size);
+  let p =
+    small && small !== url
+      ? loadOne(small, true).then((img) => img || loadOne(url, true))
+      : loadOne(url, true);
+  p = p.then((img) => {
+    /* 失败不留在缓存里，下次换歌还能重试 */
+    if (!img) imgCache.delete(key);
+    return img;
+  });
+  imgCache.set(key, p);
+  if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
   return p;
+}
+
+function thumbOf(img, n) {
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = n;
+    cv.height = n;
+    cv.getContext('2d').drawImage(img, 0, 0, n, n);
+    return cv.toDataURL('image/jpeg', 0.7);
+  } catch (e) {
+    return '';
+  }
 }
 
 /* ---------------- 主逻辑 ---------------- */
@@ -353,6 +387,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     root.classList.toggle('sa-dl-cover-lc', cfg.coverPos === 'left-center');
     if (coverBox) coverBox.style.borderRadius = '10px';
     if (cfg.bg && cfg.bgMode === 'flow') ensureFlow();
+    /* 背景样式 / 封面开关变了就重新套一次；没变则直接跳过（图片有缓存） */
+    if (lastCover) setCover(lastCover);
     applySpring();
   }
 
@@ -382,23 +418,11 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       render.setFlowSpeed(1.2);
       render.resume();
       flow = render;
-      if (lastCover) setFlowAlbum(lastCover);
+      if (lastCover) setCover(lastCover, true);
     } catch (e) {
       window.__saDlFlowErr = String((e && e.message) || e);
       flowEl.style.display = 'none';
     }
-  }
-
-  function setFlowAlbum(url) {
-    if (!flow) return;
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        flow.setAlbum(img);
-      } catch (e) {}
-    };
-    img.src = url;
   }
 
   function buildBg() {
@@ -414,10 +438,10 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
 
   let coverSize = 0;
 
-  function updateCoverSize() {
+  function updateCoverSize(fontPx) {
     /* 小窗口里封面最多占 34% 高度，并且不超过字号的两倍，避免吃满歌词区 */
     const h = window.innerHeight || 150;
-    const text = appFontSize() || 24;
+    const text = fontPx || appFontSize() || 24;
     const byH = Math.round(h * 0.46);
     const byText = Math.round(text * 2.6);
     /* 基准 40–60px，再按「封面大小」缩放，最终限制在 24–110px */
@@ -436,15 +460,42 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     frame.appendChild(coverBox);
   }
 
-  function setCover(url) {
+  /* 封面：按当前模式只做真正需要的那部分工作。
+     流体模式不需要柔化层，柔化模式不需要流体层，默认模式两者只用一个。 */
+  let coverTok = 0;
+  let coverSig = '';
+
+  function setCover(url, force) {
+    if (!url) return;
     lastCover = url;
-    const safe = url.replace(/["\\]/g, '');
-    if (coverEl) coverEl.style.backgroundImage = `url("${safe}")`;
-    if (coverBox) coverBox.style.backgroundImage = `url("${safe}")`;
-    softCover(url).then((small) => {
-      if (small && coverEl && lastCover === url) coverEl.style.backgroundImage = `url("${small}")`;
+    const needFlow = !!cfg.bg && cfg.bgMode === 'flow';
+    const needSoft = !!cfg.bg && cfg.bgMode === 'soft';
+    const needBox = !!cfg.cover;
+    const sig = `${url}|${needFlow ? 1 : 0}|${needSoft ? 1 : 0}|${needBox ? 1 : 0}`;
+    if (!force && sig === coverSig) return;
+    coverSig = sig;
+    const tok = ++coverTok;
+    if (!needFlow && !needSoft && !needBox) return;
+
+    loadCover(url, COVER_PX).then((img) => {
+      if (tok !== coverTok) return;
+      if (!img) {
+        /* CDN 不给 CORS 时，至少保证可见封面能显示出来 */
+        if (needBox && coverBox) coverBox.style.backgroundImage = `url("${url.replace(/["\\]/g, '')}")`;
+        return;
+      }
+      const safe = img.src.replace(/["\\]/g, '');
+      if (needBox && coverBox) coverBox.style.backgroundImage = `url("${safe}")`;
+      if (needSoft && coverEl) {
+        const small = thumbOf(img, 24);
+        if (small) coverEl.style.backgroundImage = `url("${small}")`;
+      }
+      if (needFlow && flow) {
+        try {
+          flow.setAlbum(img);
+        } catch (e) {}
+      }
     });
-    if (cfg.bgMode === 'flow') setFlowAlbum(url);
   }
 
   function ensurePlayer() {
@@ -697,13 +748,15 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     if (t && fontAt && t - fontAt < 1200 && lastFontSize) return;
     if (t) fontAt = t;
     /* 以官方「桌面歌词 → 字体大小」为基准，再乘插件自己的倍数 */
-    const px = Math.round((appFontSize() || 24) * cfg.fontScale);
+    const base = appFontSize() || 24;
+    const px = Math.round(base * cfg.fontScale);
     if (px !== lastFontSize) {
       lastFontSize = px;
       if (host) host.style.setProperty('--amll-lp-font-size', `${px}px`);
       document.documentElement.style.setProperty('--sa-dl-lh', `${Math.round(px * 1.5)}px`);
     }
-    updateCoverSize();
+    /* 字号已经读过了，直接传给封面尺寸，避免再触发一次强制样式计算 */
+    updateCoverSize(base);
   }
 
   function syncLocked() {
@@ -1020,7 +1073,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             'push=' + (pushedOnce ? 1 : 0),
             'flow=' + (flow ? 1 : 0),
             'play=' + (S.playing ? 1 : 0),
-            'off=' + Math.round(appFontSize() || 0),
+            'off=' + (lastFontSize || 0),
             'pos=' + Math.round(nowMs()),
             'err=' + (window.__saDlErr || window.__saDlFlowErr || ''),
           ].join(',');

@@ -12694,29 +12694,48 @@ void main() {
     const tpl = cover.template_prefix ? `${cover.template_prefix}-crop-center:600:600.jpg` : "c5_600x600.jpg";
     return `${cover.urls && cover.urls[0] || ""}${cover.uri}~${tpl}`;
   }
-  var softCache = /* @__PURE__ */ new Map();
-  function softCover(url) {
-    if (softCache.has(url)) return softCache.get(url);
-    const p2 = new Promise((resolve) => {
+  var COVER_PX = 200;
+  function sized(url, size) {
+    if (!url || !size) return url;
+    let out = url.replace(/-crop-center:\d+:\d+/, `-crop-center:${size}:${size}`);
+    if (out === url) out = url.replace(/_(\d+)x(\d+)\./, `_${size}x${size}.`);
+    return out;
+  }
+  function loadOne(url, cors) {
+    return new Promise((resolve) => {
       const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          const n = 24;
-          const cv = document.createElement("canvas");
-          cv.width = n;
-          cv.height = n;
-          cv.getContext("2d").drawImage(img, 0, 0, n, n);
-          resolve(cv.toDataURL("image/jpeg", 0.7));
-        } catch (e) {
-          resolve("");
-        }
-      };
-      img.onerror = () => resolve("");
+      if (cors) img.crossOrigin = "anonymous";
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
       img.src = url;
     });
-    softCache.set(url, p2);
+  }
+  var imgCache = /* @__PURE__ */ new Map();
+  function loadCover(url, size) {
+    if (!url) return Promise.resolve(null);
+    const key = `${size}|${url}`;
+    const hit = imgCache.get(key);
+    if (hit) return hit;
+    const small = sized(url, size);
+    let p2 = small && small !== url ? loadOne(small, true).then((img) => img || loadOne(url, true)) : loadOne(url, true);
+    p2 = p2.then((img) => {
+      if (!img) imgCache.delete(key);
+      return img;
+    });
+    imgCache.set(key, p2);
+    if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
     return p2;
+  }
+  function thumbOf(img, n) {
+    try {
+      const cv = document.createElement("canvas");
+      cv.width = n;
+      cv.height = n;
+      cv.getContext("2d").drawImage(img, 0, 0, n, n);
+      return cv.toDataURL("image/jpeg", 0.7);
+    } catch (e) {
+      return "";
+    }
   }
   function initDesktopLyrics(amllCssText) {
     const cfg = loadCfg();
@@ -12875,6 +12894,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       root.classList.toggle("sa-dl-cover-lc", cfg.coverPos === "left-center");
       if (coverBox) coverBox.style.borderRadius = "10px";
       if (cfg.bg && cfg.bgMode === "flow") ensureFlow();
+      if (lastCover) setCover(lastCover);
       applySpring();
     }
     function ensureFlow() {
@@ -12904,23 +12924,11 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         render.setFlowSpeed(1.2);
         render.resume();
         flow = render;
-        if (lastCover) setFlowAlbum(lastCover);
+        if (lastCover) setCover(lastCover, true);
       } catch (e) {
         window.__saDlFlowErr = String(e && e.message || e);
         flowEl.style.display = "none";
       }
-    }
-    function setFlowAlbum(url) {
-      if (!flow) return;
-      const img = new Image();
-      img.crossOrigin = "anonymous";
-      img.onload = () => {
-        try {
-          flow.setAlbum(img);
-        } catch (e) {
-        }
-      };
-      img.src = url;
     }
     function buildBg() {
       if (!frame || bgEl) return;
@@ -12933,9 +12941,9 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       frame.insertBefore(bgEl, frame.firstChild);
     }
     let coverSize = 0;
-    function updateCoverSize() {
+    function updateCoverSize(fontPx) {
       const h = window.innerHeight || 150;
-      const text = appFontSize() || 24;
+      const text = fontPx || appFontSize() || 24;
       const byH = Math.round(h * 0.46);
       const byText = Math.round(text * 2.6);
       const base = Math.max(40, Math.min(60, Math.min(byH, byText)));
@@ -12951,15 +12959,38 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       updateCoverSize();
       frame.appendChild(coverBox);
     }
-    function setCover(url) {
+    let coverTok = 0;
+    let coverSig = "";
+    function setCover(url, force) {
+      if (!url) return;
       lastCover = url;
-      const safe = url.replace(/["\\]/g, "");
-      if (coverEl) coverEl.style.backgroundImage = `url("${safe}")`;
-      if (coverBox) coverBox.style.backgroundImage = `url("${safe}")`;
-      softCover(url).then((small) => {
-        if (small && coverEl && lastCover === url) coverEl.style.backgroundImage = `url("${small}")`;
+      const needFlow = !!cfg.bg && cfg.bgMode === "flow";
+      const needSoft = !!cfg.bg && cfg.bgMode === "soft";
+      const needBox = !!cfg.cover;
+      const sig = `${url}|${needFlow ? 1 : 0}|${needSoft ? 1 : 0}|${needBox ? 1 : 0}`;
+      if (!force && sig === coverSig) return;
+      coverSig = sig;
+      const tok = ++coverTok;
+      if (!needFlow && !needSoft && !needBox) return;
+      loadCover(url, COVER_PX).then((img) => {
+        if (tok !== coverTok) return;
+        if (!img) {
+          if (needBox && coverBox) coverBox.style.backgroundImage = `url("${url.replace(/["\\]/g, "")}")`;
+          return;
+        }
+        const safe = img.src.replace(/["\\]/g, "");
+        if (needBox && coverBox) coverBox.style.backgroundImage = `url("${safe}")`;
+        if (needSoft && coverEl) {
+          const small = thumbOf(img, 24);
+          if (small) coverEl.style.backgroundImage = `url("${small}")`;
+        }
+        if (needFlow && flow) {
+          try {
+            flow.setAlbum(img);
+          } catch (e) {
+          }
+        }
       });
-      if (cfg.bgMode === "flow") setFlowAlbum(url);
     }
     function ensurePlayer() {
       if (!lyricsEl) return;
@@ -13204,13 +13235,14 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     function syncFont(t) {
       if (t && fontAt && t - fontAt < 1200 && lastFontSize) return;
       if (t) fontAt = t;
-      const px = Math.round((appFontSize() || 24) * cfg.fontScale);
+      const base = appFontSize() || 24;
+      const px = Math.round(base * cfg.fontScale);
       if (px !== lastFontSize) {
         lastFontSize = px;
         if (host) host.style.setProperty("--amll-lp-font-size", `${px}px`);
         document.documentElement.style.setProperty("--sa-dl-lh", `${Math.round(px * 1.5)}px`);
       }
-      updateCoverSize();
+      updateCoverSize(base);
     }
     function syncLocked() {
       const now = !!(frame && frame.classList.contains("locked"));
@@ -13505,7 +13537,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
               "push=" + (pushedOnce ? 1 : 0),
               "flow=" + (flow ? 1 : 0),
               "play=" + (S.playing ? 1 : 0),
-              "off=" + Math.round(appFontSize() || 0),
+              "off=" + (lastFontSize || 0),
               "pos=" + Math.round(nowMs()),
               "err=" + (window.__saDlErr || window.__saDlFlowErr || "")
             ].join(",");
