@@ -1,5 +1,6 @@
 import { LyricPlayer, LayoutAlignAnchor, BackgroundRender, IsolationRenderer, MeshGradientRenderer } from '@applemusic-like-lyrics/core';
 import amllCssText from '@applemusic-like-lyrics/core/style.css';
+import { isDesktopLyricsWindow, initDesktopLyrics } from './desktop-lyrics.js';
 
 const GLOBAL_KEY = '__SODA_AMLL__';
 const LOG = (...a) => console.log('[soda-amll]', ...a);
@@ -2829,7 +2830,15 @@ class SodaAmll {
 /* bootstrap                                                           */
 /* ------------------------------------------------------------------ */
 
-if (window[GLOBAL_KEY]) {
+if (isDesktopLyricsWindow()) {
+  /* 桌面歌词是独立的 desktopLyrics 窗口，走另一条渲染路径：
+     不建主界面浮层，只接管它的歌词区 + 背景 */
+  if (!window[GLOBAL_KEY]) {
+    window[GLOBAL_KEY] = { desktopLyrics: true };
+    initDesktopLyrics(amllCssText);
+    LOG('desktop-lyrics boot @', Math.round(performance.now()), location.href);
+  }
+} else if (window[GLOBAL_KEY]) {
   LOG('already installed');
 } else {
   const inst = new SodaAmll();

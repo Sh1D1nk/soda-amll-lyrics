@@ -12554,6 +12554,982 @@ void main() {
   // ../amll/node_modules/@applemusic-like-lyrics/core/dist/style.css
   var style_default = '.amll-lyric-player {\n  width: 100%;\n  max-width: 100%;\n  height: 100%;\n  color: var(--amll-lp-color, white);\n  contain: strict;\n  mix-blend-mode: plus-lighter;\n  font-size: var(--amll-lp-font-size, max(max(5vh, 2.5vw), 12px));\n  overflow: hidden;\n\n  @media screen and (width <= 768px) {\n    font-size: var(--amll-lp-font-size, max(8vw, 12px));\n  }\n\n  &.dom {\n    --amll-lp-line-width-aspect: .8;\n    --amll-lp-line-padding-x: 1em;\n    --amll-lp-bg-line-scale: .7;\n    user-select: none;\n    box-sizing: content-box;\n    z-index: 1;\n    line-height: 1.2;\n  }\n}\n\n@media screen and (width <= 768px) {\n  .amll-lyric-player {\n    --amll-lp-line-width-aspect: 1;\n    --amll-lp-line-padding-x: 0;\n  }\n}\n@property --bright-mask-alpha {\n  syntax: "<number>";\n  inherits: true;\n  initial-value: 1;\n}\n\n@property --dark-mask-alpha {\n  syntax: "<number>";\n  inherits: true;\n  initial-value: .2;\n}\n\n.FmKaba_lyricLineWrapper {\n  box-sizing: border-box;\n  width: 100%;\n  padding: .4em var(--lyric-line-padding-x);\n  will-change: transform;\n  border-radius: .25em;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: .3em;\n  transition: opacity .4s, filter .4s, background-color .25s;\n  display: flex;\n  position: absolute;\n  top: 0;\n  left: 0;\n\n  &:not(.FmKaba_bottomLineWrapper):hover {\n    background-color: var(--amll-lp-hover-bg-color, #fff1);\n  }\n\n  &:not(.FmKaba_bottomLineWrapper):active {\n    background-color: var(--amll-lp-hover-bg-color, #ffffff05);\n  }\n}\n\n.FmKaba_lyricLine {\n  box-sizing: border-box;\n  width: var(--amll-lp-width, 100%);\n  min-width: var(--amll-lp-width, 100%);\n  max-width: var(--amll-lp-width, 100%);\n  contain: layout style paint;\n  content-visibility: auto;\n  contain-intrinsic-size: auto 40px;\n  backface-visibility: hidden;\n  transform-origin: 0;\n  --mask-alpha-duration: .45s;\n  --bright-mask-alpha: .2;\n  --dark-mask-alpha: .2;\n  height: fit-content;\n  transition: box-shadow .25s,\n		--bright-mask-alpha var(--mask-alpha-duration) ease-out,\n		--dark-mask-alpha var(--mask-alpha-duration) ease-out;\n  margin: -.2em;\n  padding: .2em;\n  position: relative;\n\n  &.FmKaba_gradientMask {\n    --mask-alpha-duration: .3s;\n    --bright-mask-alpha: 1;\n    --dark-mask-alpha: .4;\n  }\n}\n\n.FmKaba_lyricDuetLine {\n  text-align: right;\n  transform-origin: 100%;\n}\n\n.FmKaba_lyricMainLine {\n  contain: layout style;\n  margin: -1em;\n  padding: 1em;\n  transition: opacity .3s .1s;\n\n  & span {\n    text-align: start;\n    vertical-align: bottom;\n    display: inline-block;\n  }\n\n  & .FmKaba_romanWord {\n    padding-inline-end: .3em;\n    font-size: .5em;\n    line-height: 1em;\n    display: flex;\n  }\n\n  & .FmKaba_rubyWord {\n    justify-content: center;\n    min-height: 1em;\n    font-size: .5em;\n    line-height: 1em;\n    display: flex;\n  }\n\n  & .FmKaba_wordWithRuby {\n    vertical-align: bottom;\n    flex-direction: column;\n    align-items: center;\n    display: inline-flex;\n  }\n\n  & .FmKaba_wordBody {\n    flex-direction: column;\n    display: flex;\n  }\n\n  & .FmKaba_rubyBaseWord {\n    white-space: nowrap;\n    flex-wrap: nowrap;\n    justify-content: center;\n    display: inline-flex;\n  }\n\n  & > span, & span.FmKaba_emphasizeWrapper {\n    white-space: pre-wrap;\n    vertical-align: bottom;\n    contain: layout style;\n    margin: -1em;\n    padding: 1em;\n    display: inline-block;\n\n    & > span {\n      margin: -1em;\n      padding: 1em;\n    }\n\n    &.FmKaba_emphasize, & span.FmKaba_emphasize {\n      backface-visibility: hidden;\n\n      & > span {\n        backface-visibility: hidden;\n        margin: -1em;\n        padding: 1em;\n      }\n    }\n  }\n}\n\n.FmKaba_lyricBgLine {\n  opacity: .4;\n  font-size: max(calc(1em * var(--amll-lp-bg-line-scale, .7)), 10px);\n  transition: background-color .25s,\n		box-shadow .25s,\n		--bright-mask-alpha var(--mask-alpha-duration) ease-out,\n		--dark-mask-alpha var(--mask-alpha-duration) ease-out;\n\n  & .FmKaba_lyricMainLine {\n    padding: 1.2em 1em;\n  }\n\n  &.FmKaba_active {\n    opacity: .4;\n    transition: background-color .25s,\n			box-shadow .25s,\n			--bright-mask-alpha var(--mask-alpha-duration) ease-out,\n			--dark-mask-alpha var(--mask-alpha-duration) ease-out;\n  }\n}\n\n.FmKaba_lyricSubLine {\n  opacity: .3;\n  font-size: max(.5em, 10px);\n  line-height: 1.5em;\n  transition: opacity .2s .25s;\n\n  @supports (mix-blend-mode: plus-lighter) {\n    opacity: .3;\n  }\n}\n\n.FmKaba_bottomLine {\n  font-size: var(--amll-lp-bottom-line-font-size, max(.7em, 10px));\n  cursor: default;\n  opacity: .2;\n  padding-top: 0;\n  padding-bottom: 0;\n  line-height: 1.8em;\n  transition: opacity .4s;\n\n  &.FmKaba_gradientMask {\n    opacity: .85;\n  }\n\n  &:empty {\n    height: 0;\n    margin: 0;\n    padding: 0;\n    display: none;\n  }\n}\n\n.FmKaba_bgWrapper {\n  top: 100%;\n  left: var(--lyric-line-padding-x);\n  z-index: -1;\n  align-items: inherit;\n  width: calc(100% - var(--lyric-line-padding-x) * 2);\n  visibility: visible;\n  pointer-events: auto;\n  opacity: 0;\n  transform-origin: 0 0;\n  flex-direction: column;\n  transition: opacity .3s;\n  display: flex;\n  position: absolute;\n}\n\n.FmKaba_bgWrapperTop {\n  transform-origin: 0 100%;\n  width: 100%;\n  position: relative;\n  top: auto;\n  bottom: auto;\n  left: 0;\n}\n\n.FmKaba_bgWrapperActive {\n  opacity: 1;\n  width: 100%;\n  position: relative;\n  top: auto;\n  bottom: auto;\n  left: 0;\n}\n\n.FmKaba_bgWrapperHidden {\n  visibility: hidden;\n  pointer-events: none;\n}\n\n.FmKaba_interludeDots {\n  width: fit-content;\n  height: clamp(.5em, 1vh, 3em);\n  padding: .4em var(--lyric-line-padding-x);\n  transform-origin: center;\n  align-items: center;\n  gap: .18em;\n  display: flex;\n  position: absolute;\n  left: 0;\n\n  & > * {\n    background-color: var(--amll-lp-color, white);\n    aspect-ratio: 1;\n    border-radius: 50%;\n    width: .3em;\n    height: .3em;\n    display: inline-block;\n  }\n}\n\n.FmKaba_disableSpring > *, .FmKaba_disableSpring .FmKaba_lyricLine {\n  transition: filter .25s, transform .5s, background-color .25s, box-shadow .25s;\n}\n\n.FmKaba_tmpDisableTransition {\n  transition: none !important;\n}\n\n.amll-lyric-player {\n  --lyric-line-padding-x: 1em;\n  touch-action: pan-x;\n\n  @media screen and (width <= 500px) {\n    --lyric-line-padding-x: 20px;\n  }\n\n  &:hover .FmKaba_lyricLine, &:hover .FmKaba_lyricLineWrapper {\n    filter: unset !important;\n  }\n\n  &:not(.FmKaba_playing) .FmKaba_bgWrapper {\n    opacity: 1;\n    width: 100%;\n    position: relative;\n    top: auto;\n    bottom: auto;\n    left: 0;\n  }\n\n  &.FmKaba_hasDuetLine {\n    & .FmKaba_lyricLine:not(.FmKaba_lyricDuetLine) {\n      padding-right: 15%;\n    }\n\n    & .FmKaba_lyricDuetLine {\n      padding-left: 15%;\n    }\n\n    & .FmKaba_isDuetWrapper {\n      align-items: flex-end;\n\n      & .FmKaba_bgWrapper {\n        transform-origin: 100% 0;\n      }\n\n      & .FmKaba_bgWrapperTop {\n        transform-origin: 100% 100%;\n      }\n    }\n  }\n}\n';
 
+  // src/desktop-lyrics.js
+  var KEY = "soda-amll-dl-v3";
+  var GREET_KEY = "soda-amll-dl-greet-at";
+  var DEF = {
+    amll: true,
+    blur: true,
+    scale: true,
+    bg: true,
+    bgMode: "flow",
+    bgCover: 0.32,
+    radius: 16,
+    coverPos: "top-left",
+    fontScale: 1,
+    lines: 3,
+    coverScale: 1,
+    edge: true,
+    cover: true,
+    align: "left",
+    weight: 700,
+    spring: 2
+  };
+  function loadCfg() {
+    let raw = {};
+    try {
+      raw = JSON.parse(localStorage.getItem(KEY) || localStorage.getItem("soda-amll-dl-v2") || "{}");
+    } catch (e) {
+      raw = {};
+    }
+    const c = Object.assign({}, DEF, raw);
+    c.bgCover = Math.min(0.8, Math.max(0, Number(c.bgCover)));
+    c.radius = Math.min(28, Math.max(0, Number(c.radius)));
+    c.weight = Math.min(900, Math.max(300, Number(c.weight) || DEF.weight));
+    c.spring = Math.min(6, Math.max(0, Number(c.spring)));
+    ["amll", "blur", "scale", "bg", "edge", "cover"].forEach((k) => {
+      c[k] = raw[k] === void 0 ? DEF[k] : !!raw[k];
+    });
+    if (c.align !== "center") c.align = "left";
+    if (c.coverPos !== "left-center") c.coverPos = "top-left";
+    c.fontScale = Math.min(1.6, Math.max(0.7, Number(c.fontScale) || 1));
+    c.lines = Math.min(6, Math.max(2, Math.round(Number(c.lines) || 3)));
+    c.coverScale = Math.min(1.8, Math.max(0.5, Number(c.coverScale) || 1));
+    if (c.bgMode !== "soft") c.bgMode = "flow";
+    return c;
+  }
+  function saveCfg(c) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(c));
+    } catch (e) {
+    }
+  }
+  function isDesktopLyricsWindow() {
+    try {
+      if (/desktopLyrics/i.test(location.href)) return true;
+      return !!(document.querySelector(".frame .dragarea") && document.querySelector(".frame .lyrics"));
+    } catch (e) {
+      return false;
+    }
+  }
+  function translationMap(cn) {
+    const map = /* @__PURE__ */ new Map();
+    if (!cn) return map;
+    for (const raw of String(cn).split("\n")) {
+      const line = raw.trim();
+      const m = /^\[(\d+):(\d+)(?:[.:](\d+))?\](.*)$/.exec(line);
+      if (!m) continue;
+      const ms = Number(m[1]) * 6e4 + Number(m[2]) * 1e3 + Number((m[3] || "0").padEnd(3, "0").slice(0, 3));
+      map.set(ms, m[4].trim());
+    }
+    return map;
+  }
+  function parseLyrics(content, translations) {
+    const out = [];
+    if (!content) return out;
+    const cn = translationMap(translations && translations.cn);
+    const rows = String(content).split("\n").map((s) => s.trim()).filter(Boolean);
+    const isKrc = rows.some((l) => /^\[\d+,/.test(l));
+    if (isKrc) {
+      for (const row of rows) {
+        const m = /^\[(\d+),(\d+)\](.*)$/.exec(row);
+        if (!m) continue;
+        const lineStart = Number(m[1]);
+        const lineDur = Number(m[2]);
+        const words = [];
+        const re = /<(\d+),(\d+),\d+>([^<]*)/g;
+        let w;
+        while (w = re.exec(m[3])) {
+          const off = Number(w[1]);
+          const dur = Number(w[2]);
+          const raw = w[3];
+          if (!raw) continue;
+          const chars = [...raw];
+          const per = chars.length ? dur / chars.length : 0;
+          let t = lineStart + off;
+          for (const ch of chars) {
+            words.push({ word: ch, startTime: t, endTime: t + per });
+            t += per;
+          }
+        }
+        if (!words.length) continue;
+        out.push({
+          startTime: lineStart,
+          endTime: lineStart + lineDur,
+          translatedLyric: cn.get(lineStart) || "",
+          romanLyric: "",
+          isBG: false,
+          isDuet: false,
+          words
+        });
+      }
+      return out;
+    }
+    let prev = null;
+    for (const row of rows) {
+      const m = /^\[(\d+):(\d+)(?:[.:](\d+))?\](.*)$/.exec(row);
+      if (!m) continue;
+      const ms = Number(m[1]) * 6e4 + Number(m[2]) * 1e3 + Number((m[3] || "0").padEnd(3, "0").slice(0, 3));
+      const text = m[4].trim();
+      if (!text) continue;
+      const line = {
+        startTime: ms,
+        endTime: ms + 8e3,
+        translatedLyric: cn.get(ms) || "",
+        romanLyric: "",
+        isBG: false,
+        isDuet: false,
+        words: [{ word: text, startTime: ms, endTime: ms + 8e3 }]
+      };
+      if (prev) prev.endTime = Math.max(prev.startTime + 800, ms);
+      out.push(line);
+      prev = line;
+    }
+    return out;
+  }
+  function coverUrl(cover) {
+    if (!cover) return "";
+    if (typeof cover === "string") return cover;
+    if (!cover.uri) return cover.urls && cover.urls[0] || "";
+    const tpl = cover.template_prefix ? `${cover.template_prefix}-crop-center:600:600.jpg` : "c5_600x600.jpg";
+    return `${cover.urls && cover.urls[0] || ""}${cover.uri}~${tpl}`;
+  }
+  var softCache = /* @__PURE__ */ new Map();
+  function softCover(url) {
+    if (softCache.has(url)) return softCache.get(url);
+    const p2 = new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          const n = 24;
+          const cv = document.createElement("canvas");
+          cv.width = n;
+          cv.height = n;
+          cv.getContext("2d").drawImage(img, 0, 0, n, n);
+          resolve(cv.toDataURL("image/jpeg", 0.7));
+        } catch (e) {
+          resolve("");
+        }
+      };
+      img.onerror = () => resolve("");
+      img.src = url;
+    });
+    softCache.set(url, p2);
+    return p2;
+  }
+  function initDesktopLyrics(amllCssText) {
+    const cfg = loadCfg();
+    const S = {
+      baseMs: 0,
+      baseAt: 0,
+      playing: false,
+      durationMs: 0,
+      lines: [],
+      reportMs: void 0,
+      lastContent: null,
+      trackKey: "",
+      cover: ""
+    };
+    let player = null;
+    let host = null;
+    let lyricsEl = null;
+    let frame = null;
+    let bgEl = null;
+    let flowEl = null;
+    let flow = null;
+    let coverEl = null;
+    let tintEl = null;
+    let coverBox = null;
+    let chrome = null;
+    let panel = null;
+    let toast = null;
+    let raf = 0;
+    let lastT = 0;
+    let lastCover = "";
+    let lastFontSize = 0;
+    let needPush = true;
+    let locked = false;
+    let pushedOnce = false;
+    let fontAt = 0;
+    function injectCss() {
+      const styleId = "soda-amll-dl-css";
+      let el = document.getElementById(styleId);
+      if (!el) {
+        el = document.createElement("style");
+        el.id = styleId;
+        document.head.appendChild(el);
+      }
+      el.textContent = `
+html.sa-dl .frame{border-radius:var(--sa-dl-radius,16px)!important;overflow:hidden!important;
+  padding:10px!important;
+  transition:border-radius .32s ease,background .32s ease}
+html.sa-dl.sa-dl-bg .frame{background:transparent!important}
+
+html.sa-dl .sa-dl-bg{position:absolute;inset:0;z-index:0;pointer-events:none;border-radius:inherit;
+  overflow:hidden;opacity:0;transition:opacity .5s ease}
+html.sa-dl.sa-dl-bg .sa-dl-bg{opacity:1}
+html.sa-dl .sa-dl-flow{position:absolute;inset:0;border-radius:inherit;overflow:hidden;
+  opacity:0;transition:opacity .6s ease}
+html.sa-dl.sa-dl-flow-mode .sa-dl-flow{opacity:1}
+html.sa-dl .sa-dl-flow canvas{width:100%!important;height:100%!important;display:block}
+html.sa-dl .sa-dl-bg>i{position:absolute;inset:-18%;background-size:cover;background-position:center;
+  opacity:0;transition:opacity .5s ease}
+html.sa-dl.sa-dl-soft-mode .sa-dl-bg>i{opacity:var(--sa-dl-coverop,.32)}
+html.sa-dl .sa-dl-bg>b{position:absolute;inset:0;pointer-events:none;z-index:2;
+  background:
+    linear-gradient(90deg, rgba(0,0,0,.58) 0%, rgba(0,0,0,.30) 46%, rgba(0,0,0,.06) 100%),
+    linear-gradient(180deg, rgba(0,0,0,.28) 0%, rgba(0,0,0,.12) 45%, rgba(0,0,0,.46) 100%)}
+
+html.sa-dl .frame>.lyrics{position:relative;z-index:1;margin:4px 0!important;
+  height:calc(var(--sa-dl-lh,72px) * var(--sa-dl-lines,3))!important}
+html.sa-dl.sa-dl-on .lyrics>.paragraph,html.sa-dl.sa-dl-on .lyrics>.no-lyric{opacity:0!important}
+html.sa-dl .sa-dl-host{position:absolute;inset:0;z-index:2}
+html.sa-dl .sa-dl-host .amll-lyric-player{width:100%;height:100%;contain:layout style;
+  font-family:"PingFang SC","SA PingFang","Microsoft YaHei",system-ui,sans-serif!important;
+  --amll-lp-line-width-aspect:1;--amll-lp-line-padding-x:0;
+  mix-blend-mode:normal!important;
+  text-shadow:0 1px 3px rgba(0,0,0,.55),0 0 22px rgba(0,0,0,.35)}
+html.sa-dl .sa-dl-host [class*="lyricLineWrapper"]{align-items:center!important;cursor:pointer}
+html.sa-dl .sa-dl-host [class*="lyricLine"]{text-align:center;font-weight:var(--sa-dl-weight,700);
+  white-space:normal!important;overflow-wrap:anywhere;word-break:break-word}
+html.sa-dl .sa-dl-host [class*="lyricLineWrapper"]{width:100%!important}
+html.sa-dl.sa-dl-left .sa-dl-host [class*="lyricLineWrapper"]{align-items:flex-start!important}
+html.sa-dl.sa-dl-left .sa-dl-host [class*="lyricLine"]{text-align:left}
+html.sa-dl .sa-dl-host [class*="lyricLine"] *{font-weight:inherit}
+
+html.sa-dl .sa-dl-cover{position:absolute;left:14px;top:8px;z-index:3;pointer-events:none;
+  width:var(--sa-dl-cover-size,56px);height:var(--sa-dl-cover-size,56px);
+  border-radius:10px;
+  background-size:cover;background-position:center;opacity:0;transform:scale(.94);
+  box-shadow:0 10px 24px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.10);
+  transition:opacity .42s ease,transform .42s cubic-bezier(.16,1,.3,1)}
+html.sa-dl.sa-dl-cover-on .sa-dl-cover{opacity:1;transform:none}
+html.sa-dl.sa-dl-cover-on .sa-dl-host{left:calc(var(--sa-dl-cover-size,56px) + 26px)}
+html.sa-dl.sa-dl-cover-on.sa-dl-cover-lc .sa-dl-cover{left:14px;top:50%;transform:translateY(-50%)}
+html.sa-dl.sa-dl-cover-on.sa-dl-cover-lc .sa-dl-host{top:0}
+
+html.sa-dl.sa-dl-on .sa-dl-host{-webkit-mask-image:linear-gradient(180deg,
+  transparent 0%, #000 7%, #000 93%, transparent 100%);
+  mask-image:linear-gradient(180deg, transparent 0%, #000 7%, #000 93%, transparent 100%)}
+html.sa-dl.sa-dl-on.sa-dl-nomask .sa-dl-host{-webkit-mask-image:none;mask-image:none}
+
+html.sa-dl .sa-dl-chrome{display:flex;align-items:center;gap:2px;-webkit-app-region:no-drag}
+html.sa-dl.sa-dl-locked .sa-dl-chrome{display:none!important}
+html.sa-dl .frame>.sa-dl-chrome{position:absolute;right:8px;bottom:8px;z-index:6}
+html.sa-dl .sa-dl-btn{font-family:"PingFang SC","SA PingFang","Microsoft YaHei",system-ui,sans-serif;
+  width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:8px;
+  cursor:pointer;color:#ffffff80;font-size:15px;transition:background .18s ease,color .18s ease}
+html.sa-dl .sa-dl-btn:hover{color:#fff;background:#ffffff1a}
+
+html.sa-dl .sa-dl-backdrop{position:absolute;inset:0;z-index:6;display:none;
+  background:transparent;pointer-events:auto;-webkit-app-region:no-drag}
+html.sa-dl .sa-dl-backdrop.on{display:block}
+html.sa-dl .sa-dl-panel{font-family:"PingFang SC","SA PingFang","Microsoft YaHei",system-ui,sans-serif;
+  position:absolute;right:8px;top:30px;z-index:7;width:320px;
+  max-height:calc(100% - 46px);overflow-y:auto;overscroll-behavior:contain;
+  padding:8px 11px;border-radius:12px;background:rgba(24,24,27,.97);color:#fff;
+  border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 48px rgba(0,0,0,.55);
+  -webkit-app-region:no-drag;display:none;grid-template-columns:1fr 1fr;column-gap:12px;
+  align-content:start;opacity:0;transform:translateY(-6px) scale(.96);transform-origin:right top;
+  transition:opacity .2s ease,transform .2s cubic-bezier(.16,1,.3,1)}
+html.sa-dl .sa-dl-panel.on{display:grid;opacity:1;transform:none}
+html.sa-dl .sa-dl-panel h4{grid-column:1/-1;margin:0 0 4px;font-size:11px;font-weight:600;
+  color:#fff;opacity:.9;letter-spacing:.02em}
+html.sa-dl .sa-dl-row{display:flex;align-items:center;justify-content:space-between;
+  height:17px;font-size:10px;color:#fff9;gap:6px}
+html.sa-dl .sa-dl-row span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.sa-dl .sa-dl-row input[type=range]{width:56px;height:11px;accent-color:#fff}
+html.sa-dl .sa-dl-row input[type=checkbox]{width:12px;height:12px;accent-color:#fff}
+html.sa-dl .sa-dl-row select{background:#2a2a2e;color:#fff;border:1px solid #ffffff26;
+  border-radius:5px;font-size:10px;padding:1px 3px;outline:none}
+html.sa-dl .sa-dl-sep{grid-column:1/-1;height:1px;background:rgba(255,255,255,.10);margin:3px 0}
+html.sa-dl .sa-dl-reset{margin-top:6px;text-align:center;font-size:10px;color:#fff7;cursor:pointer}
+html.sa-dl .sa-dl-reset:hover{color:#fff}
+
+html.sa-dl .sa-dl-toast{position:absolute;left:50%;top:46%;z-index:9;pointer-events:none;
+  transform:translate(-50%,-50%) scale(.92);opacity:0;white-space:nowrap;
+  font-size:var(--sa-dl-toast-size,20px);font-weight:700;letter-spacing:.06em;
+  color:#fff;padding:.34em 1.05em;border-radius:999px;
+  background:rgba(10,10,12,.88);border:1px solid rgba(255,255,255,.16);
+  box-shadow:0 10px 34px rgba(0,0,0,.45);
+  filter:blur(0);transition:opacity .34s ease,filter .34s ease,transform .34s cubic-bezier(.16,1,.3,1)}
+html.sa-dl .sa-dl-toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%,-50%) scale(.8)}
+`;
+    }
+    function applyCssVars() {
+      const root = document.documentElement;
+      root.classList.add("sa-dl");
+      root.style.setProperty("--sa-dl-radius", `${cfg.radius}px`);
+      root.style.setProperty("--sa-dl-coverop", String(cfg.bgCover));
+      root.style.setProperty("--sa-dl-weight", String(cfg.weight));
+      root.style.setProperty("--sa-dl-lines", String(cfg.lines));
+      root.classList.toggle("sa-dl-bg", !!cfg.bg);
+      root.classList.toggle("sa-dl-nomask", !cfg.edge);
+      root.classList.toggle("sa-dl-cover-on", !!cfg.cover);
+      root.classList.toggle("sa-dl-left", cfg.align === "left");
+      root.classList.toggle("sa-dl-flow-mode", cfg.bg && cfg.bgMode === "flow");
+      root.classList.toggle("sa-dl-soft-mode", cfg.bg && cfg.bgMode === "soft");
+      if (frame) frame.style.borderRadius = `${cfg.radius}px`;
+      root.classList.toggle("sa-dl-cover-lc", cfg.coverPos === "left-center");
+      if (coverBox) coverBox.style.borderRadius = "10px";
+      if (cfg.bg && cfg.bgMode === "flow") ensureFlow();
+      applySpring();
+    }
+    function ensureFlow() {
+      if (flow || !bgEl) return;
+      if (flowEl) return;
+      flowEl = document.createElement("i");
+      flowEl.className = "sa-dl-flow";
+      bgEl.insertBefore(flowEl, tintEl || null);
+      try {
+        let render = null;
+        if (IsolationRenderer.isSupported()) {
+          render = BackgroundRender.new(IsolationRenderer);
+          try {
+            render.getRenderer().setOptions({ lightWave: false, dithering: true });
+          } catch (e) {
+          }
+        } else if (MeshGradientRenderer.isSupported()) {
+          render = BackgroundRender.new(MeshGradientRenderer);
+        }
+        if (!render) throw new Error("WebGL unavailable");
+        const el = render.getElement();
+        el.style.zIndex = "";
+        el.style.contain = "";
+        el.style.pointerEvents = "";
+        flowEl.appendChild(el);
+        render.setRenderScale(0.55);
+        render.setFlowSpeed(1.2);
+        render.resume();
+        flow = render;
+        if (lastCover) setFlowAlbum(lastCover);
+      } catch (e) {
+        window.__saDlFlowErr = String(e && e.message || e);
+        flowEl.style.display = "none";
+      }
+    }
+    function setFlowAlbum(url) {
+      if (!flow) return;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      img.onload = () => {
+        try {
+          flow.setAlbum(img);
+        } catch (e) {
+        }
+      };
+      img.src = url;
+    }
+    function buildBg() {
+      if (!frame || bgEl) return;
+      bgEl = document.createElement("div");
+      bgEl.className = "sa-dl-bg";
+      coverEl = document.createElement("i");
+      tintEl = document.createElement("b");
+      bgEl.appendChild(coverEl);
+      bgEl.appendChild(tintEl);
+      frame.insertBefore(bgEl, frame.firstChild);
+    }
+    let coverSize = 0;
+    function updateCoverSize() {
+      const h = window.innerHeight || 150;
+      const text = appFontSize() || 24;
+      const byH = Math.round(h * 0.46);
+      const byText = Math.round(text * 2.6);
+      const base = Math.max(40, Math.min(60, Math.min(byH, byText)));
+      const size = Math.max(24, Math.min(110, Math.round(base * cfg.coverScale)));
+      if (size === coverSize) return;
+      coverSize = size;
+      if (coverBox) coverBox.style.setProperty("--sa-dl-cover-size", `${size}px`);
+    }
+    function buildCover() {
+      if (!frame || coverBox) return;
+      coverBox = document.createElement("div");
+      coverBox.className = "sa-dl-cover";
+      updateCoverSize();
+      frame.appendChild(coverBox);
+    }
+    function setCover(url) {
+      lastCover = url;
+      const safe = url.replace(/["\\]/g, "");
+      if (coverEl) coverEl.style.backgroundImage = `url("${safe}")`;
+      if (coverBox) coverBox.style.backgroundImage = `url("${safe}")`;
+      softCover(url).then((small) => {
+        if (small && coverEl && lastCover === url) coverEl.style.backgroundImage = `url("${small}")`;
+      });
+      if (cfg.bgMode === "flow") setFlowAlbum(url);
+    }
+    function ensurePlayer() {
+      if (!lyricsEl) return;
+      if (!host) {
+        host = document.createElement("div");
+        host.className = "sa-dl-host";
+        lyricsEl.appendChild(host);
+      }
+      if (!player) {
+        player = new DomLyricPlayer();
+        player.setAlignAnchor(LayoutAlignAnchor.Center);
+        player.setEnableBlur(!!cfg.blur);
+        player.setEnableScale(!!cfg.scale);
+        const el = player.getElement();
+        el.style.width = "100%";
+        el.style.height = "100%";
+        host.appendChild(el);
+        window.__saDlPlayer = player;
+        try {
+          player.resume();
+        } catch (e) {
+        }
+        try {
+          if (typeof player.onPageShow === "function") player.onPageShow();
+          else player.isPageVisible = true;
+        } catch (e) {
+        }
+        try {
+          window.dispatchEvent(new Event("pageshow"));
+        } catch (e) {
+        }
+        try {
+          if (S.playing) player.resume();
+          else player.pause();
+        } catch (e) {
+        }
+        applySpring();
+      }
+    }
+    function applySpring() {
+      if (!player) return;
+      const s = cfg.spring;
+      try {
+        player.setLinePosYSpringParams({
+          mass: 1,
+          damping: Math.max(4, 16 - s * 2),
+          stiffness: Math.max(36, 100 - s * 10.7)
+        });
+      } catch (e) {
+      }
+    }
+    function hookTransport() {
+      const tp = window.transportPort;
+      if (!tp || typeof tp.receiveTransport !== "function") {
+        setTimeout(hookTransport, 300);
+        return;
+      }
+      if (!tp.__amllFanout) {
+        const orig = tp.receiveTransport;
+        const cbs = [];
+        let installed = false;
+        tp.receiveTransport = function(cb) {
+          if (typeof cb !== "function" || cbs.indexOf(cb) >= 0) return;
+          cbs.push(cb);
+          if (!installed) {
+            installed = true;
+            orig(function(msg) {
+              for (let i = 0; i < cbs.length; i++) {
+                try {
+                  cbs[i](msg);
+                } catch (e) {
+                }
+              }
+              return msg;
+            });
+          }
+        };
+        tp.__amllFanout = true;
+      }
+      const cbKeys = /* @__PURE__ */ new Map();
+      const reqKeys = /* @__PURE__ */ new Map();
+      try {
+        const origSend = tp.sendTransport.bind(tp);
+        tp.sendTransport = function(data) {
+          try {
+            if (data && data.type === "method.invoke" && data.toServiceId === "sharedState") {
+              const key = data.arguments && data.arguments[0];
+              if (data.methodName === "onUpdate" && data.callbacks && key) {
+                Object.keys(data.callbacks).forEach((i) => {
+                  const cid = data.callbacks[i];
+                  if (cid) cbKeys.set(String(cid), key);
+                });
+              } else if (data.methodName === "get" && data.requestId && key) {
+                reqKeys.set(String(data.requestId), key);
+              }
+            }
+          } catch (e) {
+          }
+          return origSend(data);
+        };
+      } catch (e) {
+      }
+      tp.receiveTransport((msg) => {
+        try {
+          if (!msg) return msg;
+          window.__saDlMsgN = (window.__saDlMsgN || 0) + 1;
+          if (msg.type === "method.callback" && msg.serviceId === "sharedState") {
+            const key = cbKeys.get(String(msg.callbackId));
+            const arg = msg.arguments && msg.arguments[0];
+            if (key === "player" || arg && typeof arg === "object" && "mediaDetail" in arg) ingest(arg);
+          } else if (msg.type === "method.return" && msg.return && msg.return.type === "success") {
+            const key = reqKeys.get(String(msg.requestId));
+            if (key === "player") ingest(msg.return.result);
+          }
+        } catch (e) {
+          if (!window.__saDlErr) window.__saDlErr = "transport: " + e;
+        }
+        return msg;
+      });
+      window.__saDlTransport = true;
+    }
+    function ingest(s) {
+      if (!s || typeof s !== "object") return;
+      S.durationMs = (s.durationSeconds || 0) * 1e3;
+      const raw = (s.progressSeconds || 0) * 1e3;
+      const ms = S.durationMs ? Math.min(raw, S.durationMs) : raw;
+      const now = performance.now();
+      if (S.reportMs === void 0 || ms !== S.reportMs) {
+        const est = S.playing ? S.baseMs + (now - S.baseAt) : S.baseMs;
+        S.reportMs = ms;
+        if (!(ms < est && est - ms < 500)) {
+          S.baseMs = ms;
+          S.baseAt = now;
+        }
+      }
+      const wasPlaying = S.playing;
+      S.playing = !!s.isPlaying && !s.isLoading;
+      if (player && wasPlaying !== S.playing) {
+        try {
+          if (S.playing) player.resume();
+          else player.pause();
+        } catch (e) {
+        }
+      }
+      const md = s.mediaDetail || {};
+      const pl = md.playable || {};
+      const key = pl.key || pl.id || "";
+      const url = coverUrl(pl.cover_url);
+      if (url && url !== S.cover) {
+        S.cover = url;
+        setCover(url);
+      }
+      const lyric = md.lyrics;
+      const content = lyric && lyric.content;
+      if (content && content !== S.lastContent) {
+        const trackChanged = key && key !== S.trackKey;
+        const prevCount = S.lines.length;
+        const parsed = parseLyrics(content, lyric.translations);
+        const sameShape = !trackChanged && prevCount === parsed.length && prevCount > 0;
+        S.lastContent = content;
+        S.trackKey = key || S.trackKey;
+        if (!sameShape) {
+          S.lines = parsed;
+          needPush = true;
+          window.__saDlLines = parsed.length;
+        }
+      }
+    }
+    function seekSeconds(sec) {
+      const tp = window.transportPort;
+      if (!tp || typeof tp.sendTransport !== "function") return;
+      try {
+        tp.sendTransport({
+          type: "method.invoke",
+          fromWorkerId: "rendererLyrics",
+          toServiceId: "player",
+          methodName: "seekSeconds",
+          requestId: "sa-dl-seek-" + Date.now() + "-" + Math.floor(Math.random() * 1e6),
+          arguments: [sec, true],
+          callbacks: {}
+        });
+      } catch (e) {
+      }
+    }
+    function bindSeek() {
+      if (!host) return;
+      host.addEventListener(
+        "click",
+        (e) => {
+          if (locked) return;
+          const wrap = e.target && e.target.closest ? e.target.closest('[class*="lyricLineWrapper"]') : null;
+          if (!wrap) return;
+          const text = (wrap.textContent || "").replace(/\s+/g, "").trim();
+          if (!text) return;
+          let idx = -1;
+          for (let i = 0; i < S.lines.length; i++) {
+            const t = S.lines[i].words.map((w) => w.word).join("").replace(/\s+/g, "");
+            if (t && (t === text || text.indexOf(t) >= 0 || t.indexOf(text) >= 0)) {
+              idx = i;
+              break;
+            }
+          }
+          if (idx < 0) return;
+          const target = S.lines[idx].startTime;
+          S.baseMs = target;
+          S.baseAt = performance.now();
+          if (player) {
+            try {
+              player.setCurrentTime(target, true);
+            } catch (err) {
+            }
+          }
+          seekSeconds(target / 1e3);
+        },
+        true
+      );
+    }
+    function nowMs() {
+      if (!S.playing) return S.baseMs;
+      const t = S.baseMs + (performance.now() - S.baseAt);
+      return S.durationMs ? Math.min(t, S.durationMs) : t;
+    }
+    function appFontSize() {
+      if (!frame) return 0;
+      let best = 0;
+      const ps = frame.querySelectorAll(".paragraph");
+      for (let i = 0; i < ps.length; i++) {
+        const el = ps[i];
+        if (el.classList.contains("placeholder")) continue;
+        const v = parseFloat(getComputedStyle(el).fontSize);
+        if (isFinite(v) && v > best) best = v;
+      }
+      if (!best) {
+        const l = frame.querySelector(".paragraph .line, .line");
+        if (l) {
+          const v2 = parseFloat(getComputedStyle(l).fontSize);
+          if (isFinite(v2)) best = v2;
+        }
+      }
+      return best;
+    }
+    function syncFont(t) {
+      if (t && fontAt && t - fontAt < 1200 && lastFontSize) return;
+      if (t) fontAt = t;
+      const px = Math.round((appFontSize() || 24) * cfg.fontScale);
+      if (px !== lastFontSize) {
+        lastFontSize = px;
+        if (host) host.style.setProperty("--amll-lp-font-size", `${px}px`);
+        document.documentElement.style.setProperty("--sa-dl-lh", `${Math.round(px * 1.5)}px`);
+      }
+      updateCoverSize();
+    }
+    function syncLocked() {
+      const now = !!(frame && frame.classList.contains("locked"));
+      if (now === locked) return;
+      locked = now;
+      document.documentElement.classList.toggle("sa-dl-locked", locked);
+      if (locked) closePanel();
+    }
+    function loop(t) {
+      try {
+        const dt = lastT ? Math.min(64, t - lastT) : 16;
+        lastT = t;
+        syncLocked();
+        if (player && cfg.amll) {
+          if (needPush && host && host.clientWidth > 8 && S.lines.length) {
+            const now = nowMs();
+            const first = S.lines[0].startTime;
+            player.setLyricLines(S.lines, now < first ? first : now);
+            player.setCurrentTime(now, true);
+            needPush = false;
+            pushedOnce = true;
+            document.documentElement.classList.add("sa-dl-on");
+          }
+          if (pushedOnce && !document.hidden) {
+            player.setCurrentTime(nowMs());
+            syncFont(t);
+            player.update(dt);
+          }
+        }
+      } catch (e) {
+        if (!window.__saDlErr) window.__saDlErr = String(e && e.stack || e);
+      }
+      raf = requestAnimationFrame(loop);
+    }
+    function greet() {
+      if (!frame) return;
+      let last = 0;
+      try {
+        last = Number(localStorage.getItem(GREET_KEY)) || 0;
+      } catch (e) {
+      }
+      const force = /[?&]greet=1/.test(location.search);
+      if (!force && last > 0 && Math.abs(Date.now() - last) < 30 * 60 * 1e3) return;
+      try {
+        localStorage.setItem(GREET_KEY, String(Date.now()));
+      } catch (e) {
+      }
+      toast = document.createElement("div");
+      toast.className = "sa-dl-toast";
+      toast.textContent = "AMLL \u5DF2\u6CE8\u5165";
+      const size = Math.max(14, Math.round((window.innerHeight || 120) * 0.13));
+      toast.style.setProperty("--sa-dl-toast-size", `${size}px`);
+      frame.appendChild(toast);
+      void toast.offsetWidth;
+      toast.classList.add("on");
+      setTimeout(() => {
+        if (!toast) return;
+        toast.classList.remove("on");
+        toast.classList.add("out");
+        setTimeout(() => {
+          try {
+            toast.remove();
+          } catch (e) {
+          }
+          toast = null;
+        }, 420);
+      }, 820);
+    }
+    function makeBtn(text, title, fn) {
+      const b = document.createElement("div");
+      b.className = "sa-dl-btn";
+      b.textContent = text;
+      b.title = title;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (locked) return;
+        fn();
+      });
+      return b;
+    }
+    function buildChrome() {
+      if (!frame || chrome) return;
+      chrome = document.createElement("div");
+      chrome.className = "sa-dl-chrome";
+      const gear = makeBtn("\u2699", "\u684C\u9762\u6B4C\u8BCD\u7F8E\u5316", () => {
+        if (panel && panel.classList.contains("on")) closePanel();
+        else openPanel();
+      });
+      chrome.appendChild(gear);
+      const slot = frame.querySelector(".controls .right") || frame.querySelector(".controls");
+      (slot || frame).appendChild(chrome);
+    }
+    function row(label, node) {
+      const d = document.createElement("div");
+      d.className = "sa-dl-row";
+      const s = document.createElement("span");
+      s.textContent = label;
+      d.appendChild(s);
+      d.appendChild(node);
+      return d;
+    }
+    function toggle(key, onChange) {
+      const i = document.createElement("input");
+      i.type = "checkbox";
+      i.checked = !!cfg[key];
+      i.addEventListener("change", () => {
+        cfg[key] = i.checked;
+        saveCfg(cfg);
+        onChange && onChange();
+      });
+      return i;
+    }
+    function slider(key, min, max, step, onChange) {
+      const i = document.createElement("input");
+      i.type = "range";
+      i.min = String(min);
+      i.max = String(max);
+      i.step = String(step);
+      i.value = String(cfg[key]);
+      i.addEventListener("input", () => {
+        cfg[key] = Number(i.value);
+        saveCfg(cfg);
+        onChange && onChange();
+      });
+      return i;
+    }
+    function select(key, options, onChange) {
+      const s = document.createElement("select");
+      options.forEach(([v, label]) => {
+        const o = document.createElement("option");
+        o.value = v;
+        o.textContent = label;
+        if (cfg[key] === v) o.selected = true;
+        s.appendChild(o);
+      });
+      s.addEventListener("change", () => {
+        cfg[key] = s.value;
+        saveCfg(cfg);
+        onChange && onChange();
+      });
+      return s;
+    }
+    let backdrop = null;
+    function ensureBackdrop(on) {
+      if (!frame) return;
+      if (on) {
+        if (!backdrop) {
+          backdrop = document.createElement("div");
+          backdrop.className = "sa-dl-backdrop";
+          backdrop.addEventListener("mousedown", (e) => {
+            e.stopPropagation();
+            closePanel();
+          });
+          frame.appendChild(backdrop);
+        }
+        backdrop.classList.add("on");
+      } else if (backdrop) {
+        backdrop.classList.remove("on");
+      }
+    }
+    function openPanel() {
+      if (!panel) buildPanel();
+      panel.classList.add("on");
+      ensureBackdrop(true);
+    }
+    function closePanel() {
+      if (panel) panel.classList.remove("on");
+      ensureBackdrop(false);
+    }
+    function buildPanel() {
+      if (!frame || panel) return;
+      panel = document.createElement("div");
+      panel.className = "sa-dl-panel";
+      const h = document.createElement("h4");
+      h.textContent = "\u684C\u9762\u6B4C\u8BCD\u7F8E\u5316";
+      panel.appendChild(h);
+      panel.appendChild(row("AMLL \u52A8\u6548", toggle("amll", () => {
+        applyCssVars();
+        if (cfg.amll) {
+          ensurePlayer();
+          needPush = true;
+        } else {
+          document.documentElement.classList.remove("sa-dl-on");
+          pushedOnce = false;
+        }
+      })));
+      panel.appendChild(row("\u6A21\u7CCA", toggle("blur", () => player && player.setEnableBlur(!!cfg.blur))));
+      panel.appendChild(row("\u5BF9\u9F50", select("align", [["left", "\u5DE6\u5BF9\u9F50"], ["center", "\u5C45\u4E2D"]], () => applyCssVars())));
+      panel.appendChild(row("\u5B57\u53F7", slider("fontScale", 0.7, 1.6, 0.05, () => {
+        lastFontSize = 0;
+        syncFont();
+      })));
+      panel.appendChild(row("\u6B4C\u8BCD\u884C\u6570", slider("lines", 2, 6, 1, () => {
+        applyCssVars();
+        lastFontSize = 0;
+        syncFont();
+      })));
+      panel.appendChild(row("\u5B57\u91CD", slider("weight", 300, 900, 100, () => applyCssVars())));
+      panel.appendChild(row("\u5F39\u6027", slider("spring", 0, 6, 0.1, () => applySpring())));
+      panel.appendChild(row("\u8FB9\u7F18\u67D4\u5316", toggle("edge", () => applyCssVars())));
+      const sep = document.createElement("div");
+      sep.className = "sa-dl-sep";
+      panel.appendChild(sep);
+      panel.appendChild(row("\u4E13\u8F91\u5C01\u9762", toggle("cover", () => applyCssVars())));
+      panel.appendChild(row("\u5C01\u9762\u4F4D\u7F6E", select("coverPos", [["top-left", "\u5DE6\u4E0A\u89D2"], ["left-center", "\u5DE6\u4FA7\u5C45\u4E2D"]], () => applyCssVars())));
+      panel.appendChild(row("\u5C01\u9762\u5927\u5C0F", slider("coverScale", 0.5, 1.8, 0.05, () => {
+        coverSize = 0;
+        updateCoverSize();
+      })));
+      panel.appendChild(row("\u80CC\u666F", toggle("bg", () => applyCssVars())));
+      panel.appendChild(row("\u80CC\u666F\u6837\u5F0F", select("bgMode", [["flow", "\u6D41\u4F53"], ["soft", "\u67D4\u5316"]], () => applyCssVars())));
+      panel.appendChild(row("\u5706\u89D2", slider("radius", 0, 26, 1, () => applyCssVars())));
+      const reset = document.createElement("div");
+      reset.className = "sa-dl-reset";
+      reset.textContent = "\u6062\u590D\u9ED8\u8BA4";
+      reset.addEventListener("click", () => {
+        Object.assign(cfg, DEF);
+        saveCfg(cfg);
+        applyCssVars();
+        lastFontSize = 0;
+        syncFont();
+        if (lastCover) setCover(lastCover);
+        if (player) {
+          player.setEnableBlur(!!cfg.blur);
+          player.setEnableScale(!!cfg.scale);
+        }
+        try {
+          panel.remove();
+        } catch (e) {
+        }
+        panel = null;
+        buildPanel();
+        panel.classList.add("on");
+        ensureBackdrop(true);
+      });
+      frame.appendChild(panel);
+    }
+    function bindDismiss() {
+      document.addEventListener(
+        "keydown",
+        (e) => {
+          if (e.key === "Escape" && panel && panel.classList.contains("on")) {
+            closePanel();
+          }
+        },
+        true
+      );
+      frame.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        if (locked) return;
+        openPanel();
+      });
+      document.addEventListener(
+        "mousedown",
+        (e) => {
+          if (!panel || !panel.classList.contains("on")) return;
+          if (panel.contains(e.target) || chrome && chrome.contains(e.target)) return;
+          closePanel();
+        },
+        true
+      );
+    }
+    function waitForDom(retries) {
+      frame = document.querySelector(".frame");
+      lyricsEl = frame && frame.querySelector(".lyrics");
+      if (frame && lyricsEl) {
+        injectCss();
+        buildBg();
+        buildCover();
+        buildChrome();
+        bindDismiss();
+        applyCssVars();
+        if (cfg.amll) ensurePlayer();
+        if (host && window.ResizeObserver) {
+          let lastW = 0;
+          new ResizeObserver(() => {
+            const w = host.clientWidth;
+            if (w !== lastW) {
+              lastW = w;
+              needPush = true;
+            }
+          }).observe(host);
+        }
+        hookTransport();
+        bindSeek();
+        setInterval(() => {
+          try {
+            document.documentElement.dataset.saDiag = [
+              "tp=" + (window.__saDlTransport ? 1 : 0),
+              "msg=" + (window.__saDlMsgN || 0),
+              "lines=" + S.lines.length,
+              "push=" + (pushedOnce ? 1 : 0),
+              "flow=" + (flow ? 1 : 0),
+              "play=" + (S.playing ? 1 : 0),
+              "off=" + Math.round(appFontSize() || 0),
+              "pos=" + Math.round(nowMs()),
+              "err=" + (window.__saDlErr || window.__saDlFlowErr || "")
+            ].join(",");
+          } catch (e) {
+          }
+        }, 1500);
+        greet();
+        if (!raf) raf = requestAnimationFrame(loop);
+        return;
+      }
+      if (retries > 0) setTimeout(() => waitForDom(retries - 1), retries > 30 ? 50 : 300);
+    }
+    if (amllCssText) {
+      const s = document.createElement("style");
+      s.id = "soda-amll-dl-amllcss";
+      s.textContent = amllCssText;
+      document.head.appendChild(s);
+    }
+    waitForDom(40);
+    return { cfg, get player() {
+      return player;
+    } };
+  }
+
   // src/inject.js
   var GLOBAL_KEY = "__SODA_AMLL__";
   var LOG = (...a) => console.log("[soda-amll]", ...a);
@@ -12755,7 +13731,7 @@ void main() {
     tp.__amllFanout = true;
     return true;
   }
-  function coverUrl(cover) {
+  function coverUrl2(cover) {
     if (!cover) return "";
     if (typeof cover === "string") return cover;
     if (!cover.uri) return cover.urls && cover.urls[0] || "";
@@ -13172,7 +14148,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
     applyTrack(md, seek) {
       const pl = md && md.playable || {};
       this.__trackGen = (this.__trackGen || 0) + 1;
-      const cover = coverUrl(pl.cover_url);
+      const cover = coverUrl2(pl.cover_url);
       if (cover) this.applyCover(cover);
       const lines = toAmllLines(md && md.lyrics, this.settings);
       this.hasLyric = lines.length > 0;
@@ -13790,7 +14766,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
       const pl = md.playable || {};
       if (pl.cover_url !== this.__coverSrc) {
         this.__coverSrc = pl.cover_url;
-        this.__coverText = coverUrl(pl.cover_url);
+        this.__coverText = coverUrl2(pl.cover_url);
       }
       const cover = this.__coverText;
       if (cover) this.applyCover(cover);
@@ -15063,7 +16039,13 @@ html[data-sa-bar="blur"] .bottom-player::before{
       check();
     }
   };
-  if (window[GLOBAL_KEY]) {
+  if (isDesktopLyricsWindow()) {
+    if (!window[GLOBAL_KEY]) {
+      window[GLOBAL_KEY] = { desktopLyrics: true };
+      initDesktopLyrics(style_default);
+      LOG("desktop-lyrics boot @", Math.round(performance.now()), location.href);
+    }
+  } else if (window[GLOBAL_KEY]) {
     LOG("already installed");
   } else {
     const inst = new SodaAmll();
