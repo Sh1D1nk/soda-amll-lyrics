@@ -237,7 +237,7 @@ function Invoke-AmllInstall {
   & $emit ("插件已投放：resources\amll\soda-amll.js（{0:N0} 字节）" -f (Get-Item -LiteralPath (Join-Path $amllDir 'soda-amll.js')).Length) 'ok'
 
   [pscustomobject]@{
-    plugin    = 'soda-amll-lyrics'
+    plugin    = 'sodaglow'
     version   = '1.3.0'
     installed = (Get-Date).ToString('s')
     appDir    = $AppDir
@@ -305,7 +305,7 @@ function Start-AmllElevated {
     # 图形界面自己会显示结果，提权后的控制台窗口没必要露出来
     [switch]$Hidden
   )
-  $stage = Join-Path $env:LOCALAPPDATA 'SodaAMLL\installer'
+  $stage = Join-Path $env:LOCALAPPDATA 'SodaGlow\installer'
   if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue }
   New-Item -ItemType Directory -Path $stage -Force | Out-Null
   Copy-Item -Path (Join-Path $SourceDir '*') -Destination $stage -Recurse -Force

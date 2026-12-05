@@ -1888,7 +1888,7 @@ class SodaAmll {
     injectStyle('soda-amll-css', amllCssText + '\n' + OVERLAY_CSS + '\n' + MENU_CSS + '\n' + WIN_CSS);
     const b = document.createElement('button');
     b.id = 'soda-amll-fab';
-    b.innerHTML = '<i></i><span>AMLL 歌词</span>';
+    b.innerHTML = '<i></i><span>SodaGlow</span>';
     b.addEventListener('click', () => this.toggle());
     document.body.appendChild(b);
     this.fabDone = true;
@@ -2170,7 +2170,7 @@ class SodaAmll {
   }
 
   about() {
-    this.toast('AMLL 歌词插件 v2.0 · 基于开源项目 Apple Music-like Lyrics');
+    this.toast('SodaGlow · 基于开源项目 Apple Music-like Lyrics');
   }
 
   toast(text) {

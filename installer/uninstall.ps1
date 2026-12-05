@@ -1,4 +1,4 @@
-﻿# 汽水音乐 AMLL 歌词插件 —— 命令行卸载脚本
+﻿# SodaGlow —— 命令行卸载脚本
 #
 #   powershell -ExecutionPolicy Bypass -File installer\uninstall.ps1
 #
@@ -30,7 +30,7 @@ $consoleLog = {
 }
 
 Write-Host ''
-Write-Host '  汽水音乐 AMLL 歌词插件 · 卸载程序' -ForegroundColor White
+Write-Host '  SodaGlow · 卸载程序' -ForegroundColor White
 Write-Host '  ------------------------------------' -ForegroundColor DarkGray
 Write-Host ''
 

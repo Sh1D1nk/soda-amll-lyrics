@@ -13318,7 +13318,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       }
       toast = document.createElement("div");
       toast.className = "sa-dl-toast";
-      toast.textContent = "AMLL \u5DF2\u6CE8\u5165";
+      toast.textContent = "SodaGlow \u5DF2\u6CE8\u5165";
       const size = Math.max(14, Math.round((window.innerHeight || 120) * 0.13));
       toast.style.setProperty("--sa-dl-toast-size", `${size}px`);
       frame.appendChild(toast);
@@ -15226,7 +15226,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
       injectStyle("soda-amll-css", style_default + "\n" + OVERLAY_CSS + "\n" + MENU_CSS + "\n" + WIN_CSS);
       const b = document.createElement("button");
       b.id = "soda-amll-fab";
-      b.innerHTML = "<i></i><span>AMLL \u6B4C\u8BCD</span>";
+      b.innerHTML = "<i></i><span>SodaGlow</span>";
       b.addEventListener("click", () => this.toggle());
       document.body.appendChild(b);
       this.fabDone = true;
@@ -15484,7 +15484,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
       this.toast("\u672A\u627E\u5230\u64AD\u653E\u961F\u5217\uFF0C\u65E0\u6CD5\u5207\u6362\u64AD\u653E\u6A21\u5F0F");
     }
     about() {
-      this.toast("AMLL \u6B4C\u8BCD\u63D2\u4EF6 v2.0 \xB7 \u57FA\u4E8E\u5F00\u6E90\u9879\u76EE Apple Music-like Lyrics");
+      this.toast("SodaGlow \xB7 \u57FA\u4E8E\u5F00\u6E90\u9879\u76EE Apple Music-like Lyrics");
     }
     toast(text) {
       let t = document.getElementById("soda-amll-toast");

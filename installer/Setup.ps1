@@ -1,4 +1,4 @@
-﻿# 汽水音乐 AMLL 歌词插件 —— 图形化安装 / 卸载程序
+﻿# SodaGlow —— 图形化安装 / 卸载程序
 #
 #   powershell -ExecutionPolicy Bypass -File installer\Setup.ps1
 #
@@ -49,7 +49,7 @@ $fontMono  = New-Object System.Drawing.Font('Consolas', 8.5)
 
 # ---- 窗口 ---------------------------------------------------------------
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'Soda AMLL Lyrics · 安装程序'
+$form.Text = 'SodaGlow · 安装程序'
 $form.ClientSize = New-Object System.Drawing.Size(620, 534)
 $form.StartPosition = 'CenterScreen'
 $form.FormBorderStyle = 'FixedSingle'
@@ -64,7 +64,7 @@ $accentBar.BackColor = $cAccent
 $form.Controls.Add($accentBar)
 
 $lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = '汽水音乐 · AMLL 歌词插件'
+$lblTitle.Text = 'SodaGlow'
 $lblTitle.Font = $fontTitle
 $lblTitle.ForeColor = $cText
 $lblTitle.AutoSize = $true
@@ -330,7 +330,7 @@ function Restart-Elevated {
     return $true
   } catch {
     Add-Log ('提权失败：' + $_.Exception.Message) 'error'
-    [System.Windows.Forms.MessageBox]::Show('以管理员身份重新启动失败，请右键以管理员身份运行本程序。', 'Soda AMLL Lyrics', 'OK', 'Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show('以管理员身份重新启动失败，请右键以管理员身份运行本程序。', 'SodaGlow', 'OK', 'Error') | Out-Null
     return $false
   }
 }
@@ -389,10 +389,10 @@ $btnInstall.Add_Click({
 
   if ($ok) {
     [System.Windows.Forms.MessageBox]::Show(
-      "安装完成。`n`n打开汽水音乐播放任意歌曲，歌词页会自动使用 AMLL 渲染。`n右下角「AMLL 歌词」悬浮按钮或 Ctrl+Alt+L 开关，Esc 关闭。`n如果汽水音乐正在运行，请完全退出后重新打开。",
-      'Soda AMLL Lyrics', 'OK', 'Information') | Out-Null
+      "安装完成。`n`n打开汽水音乐播放任意歌曲，歌词页会自动使用 AMLL 渲染。`n右下角「SodaGlow」悬浮按钮或 Ctrl+Alt+L 开关，Esc 关闭。`n如果汽水音乐正在运行，请完全退出后重新打开。",
+      'SodaGlow', 'OK', 'Information') | Out-Null
   } else {
-    [System.Windows.Forms.MessageBox]::Show('安装失败，详见日志。', 'Soda AMLL Lyrics', 'OK', 'Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show('安装失败，详见日志。', 'SodaGlow', 'OK', 'Error') | Out-Null
   }
   Load-Current
 })
@@ -404,7 +404,7 @@ $btnUninstall.Add_Click({
 
   $ans = [System.Windows.Forms.MessageBox]::Show(
     "确定要卸载插件吗？`n`n客户端入口会用 app.asar.orig 还原，插件文件会被删除。",
-    'Soda AMLL Lyrics', 'YesNo', 'Question')
+    'SodaGlow', 'YesNo', 'Question')
   if ($ans -ne [System.Windows.Forms.DialogResult]::Yes) { return }
 
   $resDir = Join-Path $info.AppDir 'resources'
@@ -429,9 +429,9 @@ $btnUninstall.Add_Click({
   $script:busy = $false
 
   if ($ok) {
-    [System.Windows.Forms.MessageBox]::Show('卸载完成。' + "`n`n" + '如果汽水音乐正在运行，请完全退出后重新打开。', 'Soda AMLL Lyrics', 'OK', 'Information') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show('卸载完成。' + "`n`n" + '如果汽水音乐正在运行，请完全退出后重新打开。', 'SodaGlow', 'OK', 'Information') | Out-Null
   } else {
-    [System.Windows.Forms.MessageBox]::Show('卸载失败，详见日志。', 'Soda AMLL Lyrics', 'OK', 'Error') | Out-Null
+    [System.Windows.Forms.MessageBox]::Show('卸载失败，详见日志。', 'SodaGlow', 'OK', 'Error') | Out-Null
   }
   Load-Current
 })

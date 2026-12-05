@@ -3,9 +3,9 @@
 #   powershell -ExecutionPolicy Bypass -File scripts\build-package.ps1
 #
 # 产物在 release\ 下：
-#   SodaAMLL-Lyrics-<版本>\          解压即用的安装目录
-#   SodaAMLL-Lyrics-<版本>.zip       分发包
-#   SodaAMLL-Lyrics-<版本>-Setup.exe 自解压安装包
+#   SodaGlow-<版本>\          解压即用的安装目录
+#   SodaGlow-<版本>.zip       分发包
+#   SodaGlow-<版本>-Setup.exe 自解压安装包
 
 [CmdletBinding()]
 param(
@@ -19,7 +19,7 @@ $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $installerSrc = Join-Path $root 'installer'
 $distPlugin = Join-Path $root 'dist\soda-amll.js'
 $releaseDir = Join-Path $root 'release'
-$name = "SodaAMLL-Lyrics-$Version"
+$name = "SodaGlow-$Version"
 $stage = Join-Path $releaseDir $name
 $zipPath = Join-Path $releaseDir "$name.zip"
 $setupPath = Join-Path $releaseDir "$name-Setup.exe"
@@ -63,7 +63,7 @@ Ok ("$zipPath（{0:N0} 字节）" -f (Get-Item -LiteralPath $zipPath).Length)
 
 # ---- 自解压安装包 ----------------------------------------------------
 # IExpress 会把内容解到 %TEMP%\IXPxxx.tmp 并在 Install.bat 结束后删除该目录，
-# 所以 install.ps1 提权时会把安装器暂存到 %LOCALAPPDATA%\SodaAMLL\installer 再拉起。
+# 所以 install.ps1 提权时会把安装器暂存到 %LOCALAPPDATA%\SodaGlow\installer 再拉起。
 # 它也不支持子目录，所以这里另建一份把 payload 平铺开的源目录。
 Step '生成自解压安装包（IExpress）'
 $iexpress = Join-Path $env:SystemRoot 'System32\iexpress.exe'
@@ -86,7 +86,7 @@ if (-not (Test-Path -LiteralPath $iexpress)) {
   $null = $strings.Add('DisplayLicense=')
   $null = $strings.Add('FinishMessage=')
   $null = $strings.Add("TargetName=$setupPath")
-  $null = $strings.Add('FriendlyName=Soda AMLL Lyrics')
+  $null = $strings.Add('FriendlyName=SodaGlow')
   # 必须经 cmd.exe 启动：wextract 用 CreateProcess 执行 AppLaunched，
   # 而 CreateProcess 无法直接运行 .bat，会报「系统找不到指定的文件」。
   # Install.bat 会同步等图形界面关掉再退出，否则 wextract 会提前删掉解压目录。
@@ -127,8 +127,8 @@ if (-not (Test-Path -LiteralPath $iexpress)) {
 
   # iexpress 是 GUI 子系统程序，直接调用不会等待，必须用 -Wait。
   # 另外它无法把结果写进带空格的路径，所以先在无空格的临时目录生成再搬回来。
-  $tmpTarget = Join-Path $env:TEMP "SodaAMLL-Setup-$([guid]::NewGuid().ToString('N')).exe"
-  $sedPath = Join-Path $env:TEMP "SodaAMLL-Setup-$([guid]::NewGuid().ToString('N')).sed"
+  $tmpTarget = Join-Path $env:TEMP "SodaGlow-Setup-$([guid]::NewGuid().ToString('N')).exe"
+  $sedPath = Join-Path $env:TEMP "SodaGlow-Setup-$([guid]::NewGuid().ToString('N')).sed"
   $sedText = (($sed -join "`r`n") + "`r`n").Replace($setupPath, $tmpTarget)
   [System.IO.File]::WriteAllText($sedPath, $sedText, [System.Text.Encoding]::ASCII)
 

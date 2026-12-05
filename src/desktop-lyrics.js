@@ -843,7 +843,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     } catch (e) {}
     toast = document.createElement('div');
     toast.className = 'sa-dl-toast';
-    toast.textContent = 'AMLL 已注入';
+    toast.textContent = 'SodaGlow 已注入';
     const size = Math.max(14, Math.round((window.innerHeight || 120) * 0.13));
     toast.style.setProperty('--sa-dl-toast-size', `${size}px`);
     frame.appendChild(toast);
