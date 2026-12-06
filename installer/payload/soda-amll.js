@@ -12896,6 +12896,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       if (cfg.bg && cfg.bgMode === "flow") ensureFlow();
       if (lastCover) setCover(lastCover);
       applySpring();
+      kick(1200);
     }
     function ensureFlow() {
       if (flow || !bgEl) return;
@@ -13229,6 +13230,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             } catch (err) {
             }
           }
+          kick(1200);
           seekSeconds(target / 1e3);
         },
         true
@@ -13259,7 +13261,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       return best;
     }
     function syncFont(t) {
-      if (t && fontAt && t - fontAt < 1200 && lastFontSize) return;
+      if (document.hidden) return;
+      if (t && fontAt && t - fontAt < 2e3 && lastFontSize) return;
       if (t) fontAt = t;
       const base = appFontSize() || 24;
       const px = Math.round(base * cfg.fontScale);
@@ -13277,11 +13280,29 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       document.documentElement.classList.toggle("sa-dl-locked", locked);
       if (locked) closePanel();
     }
+    let settleUntil = 0;
+    let flowRunning = true;
+    function kick(ms) {
+      const until = performance.now() + (ms || 1200);
+      if (until > settleUntil) settleUntil = until;
+    }
+    function setFlowRunning(run) {
+      if (!flow || flowRunning === run) return;
+      flowRunning = run;
+      try {
+        if (run) flow.resume();
+        else flow.pause();
+      } catch (e) {
+      }
+    }
     function loop(t) {
       try {
         const dt = lastT ? Math.min(64, t - lastT) : 16;
         lastT = t;
         syncLocked();
+        const visible = !document.hidden;
+        if (S.playing) settleUntil = t + 1500;
+        const needFrame = S.playing || t < settleUntil;
         if (player && cfg.amll) {
           if (needPush && host && host.clientWidth > 8 && S.lines.length) {
             const now = nowMs();
@@ -13291,13 +13312,15 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             needPush = false;
             pushedOnce = true;
             document.documentElement.classList.add("sa-dl-on");
+            kick(1500);
           }
-          if (pushedOnce && !document.hidden) {
+          if (pushedOnce && visible && needFrame) {
             player.setCurrentTime(nowMs());
             syncFont(t);
             player.update(dt);
           }
         }
+        setFlowRunning(visible && (S.playing || t < settleUntil));
       } catch (e) {
         if (!window.__saDlErr) window.__saDlErr = String(e && e.stack || e);
       }
@@ -13554,23 +13577,29 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         }
         hookTransport();
         bindSeek();
-        setInterval(() => {
-          try {
-            document.documentElement.dataset.saDiag = [
-              "tp=" + (window.__saDlTransport ? 1 : 0),
-              "msg=" + (window.__saDlMsgN || 0),
-              "lines=" + S.lines.length,
-              "clr=" + (window.__saDlClears || 0),
-              "push=" + (pushedOnce ? 1 : 0),
-              "flow=" + (flow ? 1 : 0),
-              "play=" + (S.playing ? 1 : 0),
-              "off=" + (lastFontSize || 0),
-              "pos=" + Math.round(nowMs()),
-              "err=" + (window.__saDlErr || window.__saDlFlowErr || "")
-            ].join(",");
-          } catch (e) {
-          }
-        }, 1500);
+        if (/[?&]diag=1/.test(location.search)) {
+          setInterval(() => {
+            try {
+              document.documentElement.dataset.saDiag = [
+                "tp=" + (window.__saDlTransport ? 1 : 0),
+                "msg=" + (window.__saDlMsgN || 0),
+                "lines=" + S.lines.length,
+                "clr=" + (window.__saDlClears || 0),
+                "push=" + (pushedOnce ? 1 : 0),
+                "flow=" + (flow ? 1 : 0),
+                "play=" + (S.playing ? 1 : 0),
+                "off=" + (lastFontSize || 0),
+                "pos=" + Math.round(nowMs()),
+                "err=" + (window.__saDlErr || window.__saDlFlowErr || "")
+              ].join(",");
+            } catch (e) {
+            }
+          }, 1500);
+        }
+        document.addEventListener("visibilitychange", () => {
+          if (document.hidden) setFlowRunning(false);
+          else kick(800);
+        });
         greet();
         if (!raf) raf = requestAnimationFrame(loop);
         return;

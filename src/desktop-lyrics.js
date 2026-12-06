@@ -390,6 +390,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     /* 背景样式 / 封面开关变了就重新套一次；没变则直接跳过（图片有缓存） */
     if (lastCover) setCover(lastCover);
     applySpring();
+    /* 暂停状态下改设置也要刷新一帧 */
+    kick(1200);
   }
 
   function ensureFlow() {
@@ -744,6 +746,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             player.setCurrentTime(target, true);
           } catch (err) {}
         }
+        /* 暂停时点击跳转也要刷新出来 */
+        kick(1200);
         seekSeconds(target / 1000);
       },
       true
@@ -779,7 +783,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
   }
 
   function syncFont(t) {
-    if (t && fontAt && t - fontAt < 1200 && lastFontSize) return;
+    if (document.hidden) return;
+    if (t && fontAt && t - fontAt < 2000 && lastFontSize) return;
     if (t) fontAt = t;
     /* 以官方「桌面歌词 → 字体大小」为基准，再乘插件自己的倍数 */
     const base = appFontSize() || 24;
@@ -801,11 +806,38 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     if (locked) closePanel();
   }
 
+  /* ---------------- 空转治理 ----------------
+   * 稳态下逐帧 JS 只占 16.7ms 预算的 1%~4%，真正贵的是「没人看的时候还在烧」：
+   * 流体背景的 WebGL 常驻、以及暂停后仍在逐帧推进 AMLL。
+   * 这里让它们在该停的时候停掉。 */
+  let settleUntil = 0;
+  let flowRunning = true;
+
+  /* 需要重排 / 重绘时踢一脚，保证暂停状态下改设置也能刷新 */
+  function kick(ms) {
+    const until = performance.now() + (ms || 1200);
+    if (until > settleUntil) settleUntil = until;
+  }
+
+  function setFlowRunning(run) {
+    if (!flow || flowRunning === run) return;
+    flowRunning = run;
+    try {
+      if (run) flow.resume();
+      else flow.pause();
+    } catch (e) {}
+  }
+
   function loop(t) {
     try {
       const dt = lastT ? Math.min(64, t - lastT) : 16;
       lastT = t;
       syncLocked();
+
+      const visible = !document.hidden;
+      /* 播放中一直推进；暂停后弹簧还要收敛一小会儿，之后就不必再逐帧跑了 */
+      if (S.playing) settleUntil = t + 1500;
+      const needFrame = S.playing || t < settleUntil;
 
       if (player && cfg.amll) {
         if (needPush && host && host.clientWidth > 8 && S.lines.length) {
@@ -816,14 +848,17 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
           needPush = false;
           pushedOnce = true;
           document.documentElement.classList.add('sa-dl-on');
+          kick(1500);
         }
-        if (pushedOnce && !document.hidden) {
+        if (pushedOnce && visible && needFrame) {
           player.setCurrentTime(nowMs());
           syncFont(t);
-          /* 无论暂停与否都推进一帧：字级高亮靠它往前走 */
+          /* 字级高亮靠它往前走 */
           player.update(dt);
         }
       }
+      /* 流体背景：看不见、或者歌没在放，就停掉，别白烧 GPU */
+      setFlowRunning(visible && (S.playing || t < settleUntil));
     } catch (e) {
       if (!window.__saDlErr) window.__saDlErr = String((e && e.stack) || e);
     }
@@ -1098,9 +1133,12 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       }
       hookTransport();
       bindSeek();
-      setInterval(() => {
-        try {
-          document.documentElement.dataset.saDiag = [
+      /* 诊断信息默认不写（每 1.5s 改一次 dataset 会触发属性变更）；
+         需要时在地址后加 ?diag=1 打开 */
+      if (/[?&]diag=1/.test(location.search)) {
+        setInterval(() => {
+          try {
+            document.documentElement.dataset.saDiag = [
             'tp=' + (window.__saDlTransport ? 1 : 0),
             'msg=' + (window.__saDlMsgN || 0),
             'lines=' + S.lines.length,
@@ -1111,9 +1149,15 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             'off=' + (lastFontSize || 0),
             'pos=' + Math.round(nowMs()),
             'err=' + (window.__saDlErr || window.__saDlFlowErr || ''),
-          ].join(',');
-        } catch (e) {}
-      }, 1500);
+            ].join(',');
+          } catch (e) {}
+        }, 1500);
+      }
+      /* 窗口被隐藏时立刻停掉流体背景，别等下一帧 */
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) setFlowRunning(false);
+        else kick(800);
+      });
       greet();
       if (!raf) raf = requestAnimationFrame(loop);
       return;
