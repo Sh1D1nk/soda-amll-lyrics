@@ -16119,12 +16119,21 @@ html[data-sa-bar="blur"] .bottom-player::before{
         if (location.hash.indexOf("setting") < 0) return;
         this.mountAppSettings();
       };
+      const arm = () => {
+        check();
+        if (this.__settingsTimer) {
+          clearInterval(this.__settingsTimer);
+          this.__settingsTimer = 0;
+        }
+        if (location.hash.indexOf("setting") >= 0) {
+          this.__settingsTimer = setInterval(check, 1500);
+        }
+      };
       window.addEventListener("hashchange", () => {
-        setTimeout(check, 350);
-        setTimeout(check, 1200);
+        setTimeout(arm, 350);
+        setTimeout(arm, 1200);
       });
-      this.__settingsTimer = setInterval(check, 1500);
-      check();
+      arm();
     }
   };
   if (isDesktopLyricsWindow()) {

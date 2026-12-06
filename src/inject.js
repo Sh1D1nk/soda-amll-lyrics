@@ -2813,16 +2813,27 @@ class SodaAmll {
   }
 
   watchSettingsPage() {
+    /* 只在真的停在设置页时才轮询；平时不挂定时器，别让一个 1.5s 的空转定时器
+       跟着客户端跑一整天。 */
     const check = () => {
       if (location.hash.indexOf('setting') < 0) return;
       this.mountAppSettings();
     };
+    const arm = () => {
+      check();
+      if (this.__settingsTimer) {
+        clearInterval(this.__settingsTimer);
+        this.__settingsTimer = 0;
+      }
+      if (location.hash.indexOf('setting') >= 0) {
+        this.__settingsTimer = setInterval(check, 1500);
+      }
+    };
     window.addEventListener('hashchange', () => {
-      setTimeout(check, 350);
-      setTimeout(check, 1200);
+      setTimeout(arm, 350);
+      setTimeout(arm, 1200);
     });
-    this.__settingsTimer = setInterval(check, 1500);
-    check();
+    arm();
   }
 }
 

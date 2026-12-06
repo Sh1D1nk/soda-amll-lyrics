@@ -115,8 +115,14 @@ const __amllOrig = require('./entry.node');
     });
   })()`;
 
-  const inject = (wc) => {
+  /* 已经确认注入成功、且此后没有再导航过的窗口。
+     兜底扫描靠它直接跳过，不必再发 executeJavaScript 跨进程调用。
+     dom-ready / did-finish-load 会把它清掉，所以刷新后照样会重新注入。 */
+  const done = new Set();
+
+  const inject = (wc, force) => {
     if (!wc || wc.isDestroyed()) return Promise.resolve();
+    if (!force && done.has(wc.id)) return Promise.resolve();
     const url = (() => {
       try {
         return wc.getURL();
@@ -124,48 +130,59 @@ const __amllOrig = require('./entry.node');
         return '?';
       }
     })();
+    let fresh = false;
     return wc
       .executeJavaScript('!!window.__SODA_AMLL__', true)
       .then((already) => {
         if (already) {
-          alog('[amll] skip (already)', 'wc=' + wc.id, url);
+          done.add(wc.id);
           return null;
         }
         alog('[amll] inject', 'wc=' + wc.id, url);
         return wc.executeJavaScript(src, true).then(
-          () => alog('[amll] inject ok', 'wc=' + wc.id),
+          () => {
+            done.add(wc.id);
+            fresh = true;
+            alog('[amll] inject ok', 'wc=' + wc.id);
+          },
           (err) => alog('[amll] inject ERR', 'wc=' + wc.id, String((err && err.message) || err))
         );
       })
-      .then(() => new Promise((r) => setTimeout(r, 2500)))
-      .then(() => wc.executeJavaScript(PROBE, true))
-      .then((info) => alog('[amll] probe', 'wc=' + wc.id, String(info)))
+      /* 探针只在真正刚注入完之后跑一次；早就注入好的窗口不必再等 2.5s 再探一遍 */
+      .then(() => {
+        if (!fresh || wc.isDestroyed()) return null;
+        return new Promise((r) => setTimeout(r, 2500))
+          .then(() => wc.executeJavaScript(PROBE, true))
+          .then((info) => alog('[amll] probe', 'wc=' + wc.id, String(info)));
+      })
       .catch((e) => alog('[amll] inject chain ERR', 'wc=' + wc.id, String((e && e.message) || e)));
   };
 
   const pending = new Set();
-  const injectSoon = (wc) => {
+  const injectSoon = (wc, force) => {
     if (!wc || pending.has(wc.id)) return;
+    if (!force && done.has(wc.id)) return;
     pending.add(wc.id);
-    setTimeout(() => inject(wc).finally(() => pending.delete(wc.id)), 200);
+    setTimeout(() => inject(wc, force).finally(() => pending.delete(wc.id)), 200);
   };
 
   const app = __amllElectron.app;
   app.on('browser-window-created', (_e, win) => {
     try {
       alog('[amll] window-created', 'id=' + win.id);
-      /* dom-ready 比重载完成更早；脚本自己会轮询 DOM，早点注入能省掉等待 */
+      /* dom-ready 比重载完成更早；脚本自己会轮询 DOM，早点注入能省掉等待。
+         导航事件一律强制走一遍：刷新后页面里的注入标记会被清掉。 */
       win.webContents.on('dom-ready', () => {
-        alog('[amll] dom-ready', 'id=' + win.id);
-        injectSoon(win.webContents);
+        done.delete(win.webContents.id);
+        injectSoon(win.webContents, true);
       });
       win.webContents.on('did-finish-load', () => {
         let u = '?';
         try {
           u = win.webContents.getURL();
         } catch (e) {}
-        alog('[amll] did-finish-load', 'id=' + win.id, u);
-        injectSoon(win.webContents);
+        done.delete(win.webContents.id);
+        injectSoon(win.webContents, true);
       });
     } catch (e) {
       alog('[amll] window hook ERR', String(e));
@@ -177,16 +194,23 @@ const __amllOrig = require('./entry.node');
       try {
         const all = __amllElectron.BrowserWindow.getAllWindows();
         alog('[amll] ready sweep', 'windows=' + all.length);
-        for (const w of all) injectSoon(w.webContents);
+        for (const w of all) injectSoon(w.webContents, true);
       } catch (e) {}
     }, 2500);
   });
 
-  /* 兜底：有些窗口在 hook 装好前就建好了，或者 did-finish-load 不触发，
-     每 5 秒扫一遍没注入过的窗口 */
+  /* 兜底：有些窗口在 hook 装好前就建好了，或者 did-finish-load 不触发。
+     注入成功的窗口会被 done 记住，这里直接跳过，不再发跨进程调用、不再写日志。 */
   setInterval(() => {
     try {
-      for (const w of __amllElectron.BrowserWindow.getAllWindows()) injectSoon(w.webContents);
+      const all = __amllElectron.BrowserWindow.getAllWindows();
+      const alive = new Set();
+      for (const w of all) {
+        alive.add(w.webContents.id);
+        injectSoon(w.webContents, false);
+      }
+      /* 清掉已经关掉的窗口，免得 done 无限增长 */
+      for (const id of done) if (!alive.has(id)) done.delete(id);
     } catch (e) {}
   }, 5000);
 })();
