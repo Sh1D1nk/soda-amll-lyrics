@@ -45,7 +45,7 @@ if (-not (Test-Path -LiteralPath $IconPath)) { $IconPath = Join-Path $here 'app.
 $FontPath = Join-Path $here 'assets\SodaGlow-Serif.ttf'
 if (-not (Test-Path -LiteralPath $FontPath)) { $FontPath = Join-Path $here 'SodaGlow-Serif.ttf' }
 
-$Version = '1.3.1'
+$Version = '1.3.2'
 $LogFile = Join-Path $env:LOCALAPPDATA 'SodaGlow\install.log'
 
 function Write-InstallLog {
@@ -830,7 +830,7 @@ function Show-Preview {
     CompatLevel   = 'structural'
     CompatText    = ''
     Installed     = $false
-    PluginVersion = '1.3.1'
+    PluginVersion = '1.3.2'
   }
   $script:clients = @($fake.AppDir)
   $ClientComboBox.Items.Clear()

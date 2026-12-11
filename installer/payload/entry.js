@@ -31,6 +31,46 @@ const __amllOrig = require('./entry.node');
   };
   tp.__amllFanout = true;
 })();
+
+/* The overlay loads from the host's own app:// scheme, where fetch() to an
+   outside origin depends on how that scheme was registered. The preload runs
+   with Node available, so expose a one-shot https GET as a fallback the
+   overlay can try when its own network calls fail. */
+;(function () {
+  if (window.__sodaglowHttpGet) return;
+  window.__sodaglowHttpGet = function (url, cb) {
+    try {
+      var https = require('https');
+      var done = false;
+      var req = https.get(url, {
+        headers: { 'User-Agent': 'SodaGlow', Accept: 'application/vnd.github+json' },
+        timeout: 15000,
+      }, function (res) {
+        var body = '';
+        res.setEncoding('utf8');
+        res.on('data', function (c) { if (body.length < 400000) body += c; });
+        res.on('end', function () {
+          if (done) return;
+          done = true;
+          cb({ ok: res.statusCode === 200, status: res.statusCode, body: body });
+        });
+      });
+      req.on('timeout', function () {
+        if (done) return;
+        done = true;
+        try { req.destroy(); } catch (e) {}
+        cb({ ok: false, status: 0, body: '' });
+      });
+      req.on('error', function () {
+        if (done) return;
+        done = true;
+        cb({ ok: false, status: 0, body: '' });
+      });
+    } catch (e) {
+      cb({ ok: false, status: 0, body: '' });
+    }
+  };
+})();
 `;
   const isPreload = (p) => typeof p === 'string' && p.indexOf('sodamusic-preloads') >= 0 && /\.js$/i.test(p);
   const augment = (data) => {

@@ -172,7 +172,7 @@ function Get-ClientInfo {
       if ($j.version) { $info.PluginVersion = [string]$j.version }
     } catch {}
   }
-  if (-not $info.PluginVersion) { $info.PluginVersion = '1.3.1' }
+  if (-not $info.PluginVersion) { $info.PluginVersion = '1.3.2' }
 
   if ($info.Verified) {
     $info.CompatLevel = 'verified'
@@ -238,7 +238,7 @@ function Invoke-AmllInstall {
 
   [pscustomobject]@{
     plugin    = 'sodaglow'
-    version   = '1.3.1'
+    version   = '1.3.2'
     installed = (Get-Date).ToString('s')
     appDir    = $AppDir
     asar      = $asarPath

@@ -1,9 +1,12 @@
 import { build } from 'esbuild';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const stub = path.join(dir, 'src', 'pixi-stub.js');
+/* single source of truth for the version the overlay reports to the updater */
+const pkg = createRequire(import.meta.url)('./package.json');
 
 const alias = {};
 for (const p of [
@@ -29,6 +32,9 @@ const res = await build({
   alias,
   legalComments: 'none',
   logLevel: 'info',
+  define: {
+    __SODAGLOW_VERSION__: JSON.stringify(pkg.version),
+  },
 });
 
 console.log('built', res.outputFiles ? res.outputFiles.length : 'ok');

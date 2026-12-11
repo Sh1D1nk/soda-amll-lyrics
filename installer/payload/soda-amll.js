@@ -13686,10 +13686,238 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     } };
   }
 
+  // src/update.js
+  var REPO = "Sh1D1nk/soda-amll-lyrics";
+  var LATEST_URL = `https://api.github.com/repos/${REPO}/releases/latest`;
+  var TIMEOUT = 15e3;
+  function nodeRequire() {
+    try {
+      if (typeof window !== "undefined" && typeof window.require === "function") return window.require;
+    } catch (e) {
+    }
+    return null;
+  }
+  function viaFetch(url) {
+    if (typeof fetch !== "function") return Promise.reject(new Error("no fetch"));
+    const ac = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), TIMEOUT) : 0;
+    return fetch(url, {
+      cache: "no-store",
+      signal: ac ? ac.signal : void 0,
+      headers: { Accept: "application/vnd.github+json" }
+    }).then((r) => {
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      return r.json();
+    }).then(
+      (j) => {
+        if (timer) clearTimeout(timer);
+        return j;
+      },
+      (e) => {
+        if (timer) clearTimeout(timer);
+        throw e;
+      }
+    );
+  }
+  function viaPreload(url) {
+    return new Promise((resolve, reject) => {
+      const fn = typeof window !== "undefined" && window.__sodaglowHttpGet;
+      if (typeof fn !== "function") return reject(new Error("no preload hook"));
+      let settled = false;
+      const finish = (ok, value) => {
+        if (settled) return;
+        settled = true;
+        if (ok) resolve(value);
+        else reject(value);
+      };
+      try {
+        fn(url, (res) => {
+          if (!res || !res.ok) return finish(false, new Error("preload HTTP " + (res && res.status || 0)));
+          try {
+            finish(true, JSON.parse(res.body));
+          } catch (e) {
+            finish(false, e);
+          }
+        });
+      } catch (e) {
+        finish(false, e);
+      }
+    });
+  }
+  function viaXhr(url) {
+    return new Promise((resolve, reject) => {
+      if (typeof XMLHttpRequest !== "function") return reject(new Error("no xhr"));
+      try {
+        const x = new XMLHttpRequest();
+        x.open("GET", url, true);
+        x.setRequestHeader("Accept", "application/vnd.github+json");
+        x.timeout = TIMEOUT;
+        x.onload = () => {
+          if (x.status < 200 || x.status >= 300) return reject(new Error("HTTP " + x.status));
+          try {
+            resolve(JSON.parse(x.responseText));
+          } catch (e) {
+            reject(e);
+          }
+        };
+        x.onerror = () => reject(new Error("xhr error"));
+        x.ontimeout = () => reject(new Error("xhr timeout"));
+        x.send();
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+  function viaNode(url) {
+    return new Promise((resolve, reject) => {
+      const req = nodeRequire();
+      if (!req) return reject(new Error("no node"));
+      let https;
+      try {
+        https = req("https");
+      } catch (e) {
+        return reject(e);
+      }
+      if (!https || typeof https.get !== "function") return reject(new Error("no https"));
+      let done = false;
+      const r = https.get(
+        url,
+        { headers: { "User-Agent": "SodaGlow", Accept: "application/vnd.github+json" }, timeout: TIMEOUT },
+        (res) => {
+          let body = "";
+          res.setEncoding("utf8");
+          res.on("data", (c) => {
+            if (body.length < 4e5) body += c;
+          });
+          res.on("end", () => {
+            if (done) return;
+            done = true;
+            if (res.statusCode !== 200) return reject(new Error("HTTP " + res.statusCode));
+            try {
+              resolve(JSON.parse(body));
+            } catch (e) {
+              reject(e);
+            }
+          });
+        }
+      );
+      r.on("timeout", () => {
+        if (done) return;
+        done = true;
+        try {
+          r.destroy();
+        } catch (e) {
+        }
+        reject(new Error("timeout"));
+      });
+      r.on("error", (e) => {
+        if (done) return;
+        done = true;
+        reject(e);
+      });
+    });
+  }
+  function fetchLatest() {
+    const attempts = [viaFetch, viaPreload, viaXhr, viaNode];
+    let i = 0;
+    let lastErr = null;
+    const step = () => {
+      if (i >= attempts.length) return Promise.reject(lastErr || new Error("unreachable"));
+      const fn = attempts[i++];
+      return fn(LATEST_URL).then(
+        (j) => {
+          if (j && j.tag_name) return j;
+          throw new Error("release feed has no tag");
+        },
+        (e) => {
+          lastErr = e;
+          return step();
+        }
+      );
+    };
+    return step();
+  }
+  function parseVersion(v) {
+    const m = /^v?(\d+)\.(\d+)\.(\d+)/i.exec(String(v == null ? "" : v).trim());
+    return m ? [+m[1], +m[2], +m[3]] : null;
+  }
+  function stripV(v) {
+    return String(v == null ? "" : v).trim().replace(/^v/i, "");
+  }
+  function isNewer(a, b) {
+    const x = parseVersion(a);
+    const y = parseVersion(b);
+    if (!x || !y) return false;
+    for (let i = 0; i < 3; i++) {
+      if (x[i] !== y[i]) return x[i] > y[i];
+    }
+    return false;
+  }
+  function summarizeNotes(body, maxLines) {
+    const limit = maxLines || 5;
+    const src = String(body == null ? "" : body);
+    if (!src.trim()) return "";
+    const out = [];
+    let inFence = false;
+    for (const raw of src.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (/^```/.test(line)) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) continue;
+      if (!line) continue;
+      if (/^([-*_=]\s*){3,}$/.test(line)) continue;
+      if (/^\|/.test(line)) continue;
+      if (/^<[^>]+>$/.test(line)) continue;
+      if (/^\[!\[/.test(line)) continue;
+      let text = line.replace(/^#{1,6}\s*/, "").replace(/^[-*+]\s+/, "").replace(/^\d+\.\s+/, "").replace(/!\[[^\]]*\]\([^)]*\)/g, "").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]{1,3}([^*_`~]*)[*_`~]{1,3}/g, "$1").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      if (out.length > 0 && text.length < 10 && !/[。，、；：！？.,:;!?]/.test(text)) continue;
+      if (text.length > 110) {
+        const cut = text.slice(0, 110);
+        const stop = Math.max(cut.lastIndexOf("\u3002"), cut.lastIndexOf("."), cut.lastIndexOf("\uFF1B"));
+        text = (stop > 40 ? cut.slice(0, stop + 1) : cut + "\u2026").trim();
+      }
+      out.push(text);
+      if (out.length >= limit) break;
+    }
+    return out.join("\n");
+  }
+  function openExternal(url) {
+    const req = nodeRequire();
+    if (req) {
+      try {
+        const electron = req("electron");
+        if (electron && electron.shell && typeof electron.shell.openExternal === "function") {
+          electron.shell.openExternal(url);
+          return "shell";
+        }
+      } catch (e) {
+      }
+      try {
+        const cp = req("child_process");
+        if (cp && typeof cp.spawn === "function") {
+          cp.spawn("cmd", ["/c", "start", '""', url], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+          return "spawn";
+        }
+      } catch (e) {
+      }
+    }
+    try {
+      const w = window.open(url, "_blank", "noopener");
+      if (w) return "window";
+    } catch (e) {
+    }
+    return null;
+  }
+
   // src/inject.js
   var GLOBAL_KEY = "__SODA_AMLL__";
   var LOG = (...a) => console.log("[soda-amll]", ...a);
+  var VERSION = true ? "1.3.2" : "0.0.0";
   var SETTINGS_KEY = "soda-amll-settings-v1";
+  var UPDATE_KEY = "soda-amll-update-v1";
   var DEFAULT_SETTINGS = {
     /* bottom bar skin */
     barStyle: "blur",
@@ -13735,7 +13963,10 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     wordFade: 0.7,
     hidePassed: false,
     /* song info */
-    showAlbum: false
+    showAlbum: false,
+    /* update probe: on by default, but it is a network call the user did not
+       ask for, so it must be switchable off */
+    autoUpdate: true
   };
   function clamp2(v, lo, hi) {
     if (!isFinite(v)) return lo;
@@ -13769,6 +14000,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     s.bgSaturate = clamp2(Number(s.bgSaturate), 0.5, 3);
     s.bgPerf = !!s.bgPerf;
     s.adaptiveQuality = s.adaptiveQuality !== false;
+    s.autoUpdate = s.autoUpdate !== false;
     s.wordFade = clamp2(Number(s.wordFade), 1e-4, 1.5);
     return s;
   }
@@ -14144,6 +14376,26 @@ html[data-sa-font="system"] #soda-amll-overlay,html[data-sa-font="system"] #soda
 .sa-about h3{margin:0 0 8px;font-size:15px;font-weight:600}
 .sa-about p{margin:0 0 10px;font-size:13px;line-height:1.7;opacity:.7}
 .sa-about a{color:#4da3ff;text-decoration:none}
+`;
+  var UPDATE_CSS = `
+#soda-amll-upd{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.34);opacity:0;transition:opacity .18s ease;font-family:${SA_FONT_PINGFANG};color:#fff}
+#soda-amll-upd.sa-show{opacity:1}
+.sa-upd-card{position:relative;width:min(380px,44vw);border-radius:12px;padding:22px 22px 16px;background:rgba(32,32,34,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 90px rgba(0,0,0,.62);backdrop-filter:blur(40px) saturate(1.7);-webkit-backdrop-filter:blur(40px) saturate(1.7);transform:translateY(8px) scale(.985);transition:transform .24s cubic-bezier(.16,1,.3,1)}
+#soda-amll-upd.sa-show .sa-upd-card{transform:none}
+.sa-upd-title{font-size:15px;font-weight:600;letter-spacing:-.1px}
+.sa-upd-ver{margin-top:5px;font-size:12.5px;opacity:.55;font-variant-numeric:tabular-nums}
+.sa-upd-ver b{font-weight:400;opacity:.85}
+.sa-upd-notes{margin:14px 0 0;font-size:12.5px;line-height:1.65;opacity:.66;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.sa-upd-notes:empty{display:none}
+.sa-upd-acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px}
+.sa-upd-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;padding:0 15px;height:28px;font-size:12.5px;font-family:inherit;line-height:1;cursor:pointer;transition:background .14s,color .14s}
+.sa-upd-btn.sa-ghost{background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.sa-upd-btn.sa-ghost:hover{background:rgba(255,255,255,.16)}
+.sa-upd-btn.sa-main{background:#0A82FF;color:#fff;font-weight:500}
+.sa-upd-btn.sa-main:hover{background:#2b93ff}
+/* the ring sits on a blue button, so tint it white \u2014 a blue ring on blue
+   reads as a second button, not as focus */
+.sa-upd-btn:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-3px}
 `;
   var BAR_CSS = `
 html[data-sa-bar="blur"] .bottom-player{
@@ -15655,6 +15907,123 @@ html[data-sa-bar="blur"] .bottom-player::before{
     about() {
       this.toast("SodaGlow \xB7 \u57FA\u4E8E\u5F00\u6E90\u9879\u76EE Apple Music-like Lyrics");
     }
+    /* ---- update check ---- */
+    /* The probe is deliberately not on the boot path: it waits until the overlay
+       has settled, runs at most once per day, and swallows every failure. A
+       network hiccup must never cost the user a lyric page. */
+    loadUpdateState() {
+      try {
+        return JSON.parse(localStorage.getItem(UPDATE_KEY) || "{}") || {};
+      } catch (e) {
+        return {};
+      }
+    }
+    saveUpdateState(patch) {
+      const next = Object.assign(this.loadUpdateState(), patch);
+      try {
+        localStorage.setItem(UPDATE_KEY, JSON.stringify(next));
+      } catch (e) {
+      }
+      return next;
+    }
+    scheduleUpdateCheck() {
+      if (this.__updTimer) return;
+      if (this.settings.autoUpdate === false) return;
+      if (location.href.indexOf("main.asar") < 0) return;
+      const DAY = 24 * 3600 * 1e3;
+      const st = this.loadUpdateState();
+      const age = Date.now() - (st.at || 0);
+      const wait = age >= DAY ? 6e3 : DAY - age;
+      this.__updTimer = setTimeout(() => {
+        this.__updTimer = 0;
+        this.checkUpdate(false);
+      }, wait);
+    }
+    /* `manual` is what the About page uses: it always hits the network and always
+       says something, because the user is standing there waiting for an answer. */
+    checkUpdate(manual) {
+      if (this.__updBusy) return;
+      this.__updBusy = true;
+      this.saveUpdateState({ at: Date.now() });
+      const done = () => {
+        this.__updBusy = false;
+      };
+      fetchLatest().then(
+        (rel) => {
+          done();
+          const latest = stripV(rel.tag_name || "");
+          if (!latest) {
+            if (manual) this.toast("\u6682\u65F6\u62FF\u4E0D\u5230\u7248\u672C\u4FE1\u606F");
+            return;
+          }
+          this.saveUpdateState({ latest, page: rel.html_url || "" });
+          if (!isNewer(latest, VERSION)) {
+            if (manual) this.toast(`\u5DF2\u662F\u6700\u65B0\u7248\u672C v${VERSION}`);
+            return;
+          }
+          const st = this.loadUpdateState();
+          if (!manual && st.dismissed === latest) return;
+          this.showUpdatePrompt({
+            latest,
+            notes: rel.body || "",
+            page: rel.html_url || `https://github.com/${REPO}/releases/latest`
+          });
+        },
+        (e) => {
+          done();
+          LOG("update check failed", e && e.message);
+          if (!manual) this.saveUpdateState({ at: Date.now() - 18 * 3600 * 1e3 });
+          if (manual) this.toast("\u68C0\u67E5\u66F4\u65B0\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5");
+        }
+      );
+    }
+    showUpdatePrompt(info) {
+      this.closeUpdatePrompt();
+      injectStyle("soda-amll-updcss", UPDATE_CSS);
+      const wrap = document.createElement("div");
+      wrap.id = "soda-amll-upd";
+      const notes = summarizeNotes(info.notes, 5);
+      wrap.innerHTML = `
+      <div class="sa-upd-card" role="dialog" aria-modal="true" aria-labelledby="sa-upd-title">
+        <div class="sa-upd-title" id="sa-upd-title">SodaGlow \u6709\u65B0\u7248\u672C</div>
+        <div class="sa-upd-ver">\u5F53\u524D v${VERSION} \u2192 \u6700\u65B0 <b>v${info.latest}</b></div>
+        <div class="sa-upd-notes">${notes.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}</div>
+        <div class="sa-upd-acts">
+          <button class="sa-upd-btn sa-ghost" data-act="later">\u7A0D\u540E</button>
+          <button class="sa-upd-btn sa-main" data-act="open">\u524D\u5F80\u4E0B\u8F7D</button>
+        </div>
+      </div>`;
+      document.body.appendChild(wrap);
+      this.updEl = wrap;
+      requestAnimationFrame(() => wrap.classList.add("sa-show"));
+      wrap.addEventListener("click", (e) => {
+        if (e.target === wrap) {
+          this.dismissUpdate(info.latest);
+          return;
+        }
+        const act = e.target.dataset && e.target.dataset.act;
+        if (act === "later") this.dismissUpdate(info.latest);
+        else if (act === "open") {
+          const how = openExternal(info.page);
+          if (!how) {
+            copyText(info.page);
+            this.toast("\u4E0B\u8F7D\u9875\u94FE\u63A5\u5DF2\u590D\u5236\uFF0C\u53BB\u6D4F\u89C8\u5668\u6253\u5F00");
+          }
+          this.dismissUpdate(info.latest);
+        }
+      });
+    }
+    dismissUpdate(version) {
+      if (version) this.saveUpdateState({ dismissed: version });
+      this.closeUpdatePrompt();
+    }
+    closeUpdatePrompt() {
+      if (!this.updEl) return;
+      const el = this.updEl;
+      this.updEl = null;
+      el.classList.remove("sa-show");
+      setTimeout(() => el.remove(), 190);
+    }
     toast(text) {
       let t = document.getElementById("soda-amll-toast");
       if (!t) {
@@ -15741,6 +16110,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
         { page: "misc", group: "bar", type: "range", key: "barOpacity", label: "\u5E95\u8FB9\u680F\u4E0D\u900F\u660E\u5EA6", hint: "\u6570\u503C\u8D8A\u4F4E\u8D8A\u901A\u900F", min: 0.05, max: 0.9, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
         { page: "misc", group: "cover", type: "range", key: "barBlur", label: "\u5E95\u8FB9\u680F\u6A21\u7CCA\u5F3A\u5EA6", hint: "backdrop-filter \u6A21\u7CCA\u534A\u5F84", min: 0, max: 60, step: 1, fmt: (v) => `${Math.round(v)}px` },
         { page: "misc", group: "cover", type: "range", key: "barCover", label: "\u5C01\u9762\u6620\u5C04\u5F3A\u5EA6", hint: "\u5E95\u8FB9\u680F\u900F\u51FA\u4E13\u8F91\u5C01\u9762", min: 0, max: 0.9, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+        { page: "misc", group: "upd", type: "switch", key: "autoUpdate", label: "\u81EA\u52A8\u68C0\u67E5\u66F4\u65B0", hint: "\u6BCF\u5929\u5411 GitHub \u67E5\u8BE2\u4E00\u6B21\u65B0\u7248\u672C\uFF0C\u53D1\u73B0\u540E\u5F39\u7A97\u63D0\u793A" },
         /* 调试 */
         { page: "debug", group: "main", type: "debug", key: "state" }
       ];
@@ -15814,11 +16184,19 @@ html[data-sa-bar="blur"] .bottom-player::before{
       if (this.settingsPage === "about") {
         pane.innerHTML = `
         <div class="sa-about">
-          <h3>Apple Music-like Lyrics \u63D2\u4EF6</h3>
-          <p>\u7248\u672C v2.0 \xB7 \u6C7D\u6C34\u97F3\u4E50\u6B4C\u8BCD\u7F8E\u5316\u63D2\u4EF6</p>
+          <h3>SodaGlow</h3>
+          <p>\u7248\u672C v${VERSION} \xB7 \u6C7D\u6C34\u97F3\u4E50\u6B4C\u8BCD\u7F8E\u5316\u63D2\u4EF6</p>
           <p>\u6B4C\u8BCD\u6E32\u67D3\u57FA\u4E8E\u5F00\u6E90\u9879\u76EE Apple Music-like Lyrics\uFF08AMLL\uFF09\uFF0C\u63D0\u4F9B\u9010\u5B57\u9AD8\u4EAE\u3001\u6A21\u7CCA\u4E0E\u7F29\u653E\u7B49 Apple Music \u98CE\u683C\u7684\u6B4C\u8BCD\u52A8\u753B\u3002</p>
           <p>\u754C\u9762\u53C2\u8003\u7F51\u6613\u4E91\u97F3\u4E50\u300C\u7C7B\u82F9\u679C\u6B4C\u8BCD\u300D\u63D2\u4EF6\u7684\u4EA4\u4E92\u4E0E\u5E03\u5C40\uFF0C\u5FEB\u6377\u952E <b>Ctrl + Alt + L</b> \u5F00\u5173\u6B4C\u8BCD\u9875\uFF0C<b>Esc</b> \u9000\u51FA\u3002</p>
+          <p><a href="#" class="sa-upd-link">\u68C0\u67E5\u66F4\u65B0</a></p>
         </div>`;
+        const link = pane.querySelector(".sa-upd-link");
+        if (link) {
+          link.addEventListener("click", (e) => {
+            e.preventDefault();
+            this.checkUpdate(true);
+          });
+        }
         return;
       }
       let box = null;
@@ -16292,11 +16670,13 @@ html[data-sa-bar="blur"] .bottom-player::before{
     const boot = () => {
       inst.applySettings();
       inst.watchSettingsPage();
+      inst.scheduleUpdateCheck();
       window.addEventListener(
         "keydown",
         (e) => {
-          if (e.key === "Escape" && (inst.open || inst.winEl)) {
-            if (inst.winEl) inst.closeWindow();
+          if (e.key === "Escape" && (inst.open || inst.winEl || inst.updEl)) {
+            if (inst.updEl) inst.closeUpdatePrompt();
+            else if (inst.winEl) inst.closeWindow();
             else if (inst.menuEl) inst.closeMenu();
             else inst.hide();
           } else if (e.ctrlKey && e.altKey && (e.key === "l" || e.key === "L")) {
@@ -16306,7 +16686,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
         },
         true
       );
-      LOG("ready");
+      LOG("ready", "v" + VERSION);
     };
     if (document.body) boot();
     else document.addEventListener("DOMContentLoaded", boot);

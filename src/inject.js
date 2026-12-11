@@ -1,15 +1,23 @@
 import { LyricPlayer, LayoutAlignAnchor, BackgroundRender, IsolationRenderer, MeshGradientRenderer } from '@applemusic-like-lyrics/core';
 import amllCssText from '@applemusic-like-lyrics/core/style.css';
 import { isDesktopLyricsWindow, initDesktopLyrics } from './desktop-lyrics.js';
+import { fetchLatest, isNewer, stripV, openExternal, summarizeNotes, REPO } from './update.js';
 
 const GLOBAL_KEY = '__SODA_AMLL__';
 const LOG = (...a) => console.log('[soda-amll]', ...a);
+
+/* injected by build.mjs from package.json, so the bundle and the manifest
+   can never drift apart */
+const VERSION = typeof __SODAGLOW_VERSION__ === 'string' ? __SODAGLOW_VERSION__ : '0.0.0';
 
 /* ------------------------------------------------------------------ */
 /* settings                                                            */
 /* ------------------------------------------------------------------ */
 
 const SETTINGS_KEY = 'soda-amll-settings-v1';
+/* last update probe: when it ran, what it found, and which version the user
+   already said "later" to — so a release is announced once, not every launch */
+const UPDATE_KEY = 'soda-amll-update-v1';
 
 const DEFAULT_SETTINGS = {
   /* bottom bar skin */
@@ -59,6 +67,10 @@ const DEFAULT_SETTINGS = {
 
   /* song info */
   showAlbum: false,
+
+  /* update probe: on by default, but it is a network call the user did not
+     ask for, so it must be switchable off */
+  autoUpdate: true,
 };
 
 function clamp(v, lo, hi) {
@@ -96,6 +108,7 @@ function loadSettings() {
   s.bgSaturate = clamp(Number(s.bgSaturate), 0.5, 3);
   s.bgPerf = !!s.bgPerf;
   s.adaptiveQuality = s.adaptiveQuality !== false;
+  s.autoUpdate = s.autoUpdate !== false;
   s.wordFade = clamp(Number(s.wordFade), 0.0001, 1.5);
   return s;
 }
@@ -516,6 +529,30 @@ const WIN_CSS = `
 .sa-about h3{margin:0 0 8px;font-size:15px;font-weight:600}
 .sa-about p{margin:0 0 10px;font-size:13px;line-height:1.7;opacity:.7}
 .sa-about a{color:#4da3ff;text-decoration:none}
+`;
+
+/* update prompt — same glass language as the settings window, one card, two
+   actions. It has to survive being read mid-song: no motion beyond a fade,
+   no auto-dismiss, and nothing that steals the keyboard. */
+const UPDATE_CSS = `
+#soda-amll-upd{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.34);opacity:0;transition:opacity .18s ease;font-family:${SA_FONT_PINGFANG};color:#fff}
+#soda-amll-upd.sa-show{opacity:1}
+.sa-upd-card{position:relative;width:min(380px,44vw);border-radius:12px;padding:22px 22px 16px;background:rgba(32,32,34,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 30px 90px rgba(0,0,0,.62);backdrop-filter:blur(40px) saturate(1.7);-webkit-backdrop-filter:blur(40px) saturate(1.7);transform:translateY(8px) scale(.985);transition:transform .24s cubic-bezier(.16,1,.3,1)}
+#soda-amll-upd.sa-show .sa-upd-card{transform:none}
+.sa-upd-title{font-size:15px;font-weight:600;letter-spacing:-.1px}
+.sa-upd-ver{margin-top:5px;font-size:12.5px;opacity:.55;font-variant-numeric:tabular-nums}
+.sa-upd-ver b{font-weight:400;opacity:.85}
+.sa-upd-notes{margin:14px 0 0;font-size:12.5px;line-height:1.65;opacity:.66;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden;white-space:pre-wrap;word-break:break-word}
+.sa-upd-notes:empty{display:none}
+.sa-upd-acts{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px}
+.sa-upd-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:7px;padding:0 15px;height:28px;font-size:12.5px;font-family:inherit;line-height:1;cursor:pointer;transition:background .14s,color .14s}
+.sa-upd-btn.sa-ghost{background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.sa-upd-btn.sa-ghost:hover{background:rgba(255,255,255,.16)}
+.sa-upd-btn.sa-main{background:#0A82FF;color:#fff;font-weight:500}
+.sa-upd-btn.sa-main:hover{background:#2b93ff}
+/* the ring sits on a blue button, so tint it white — a blue ring on blue
+   reads as a second button, not as focus */
+.sa-upd-btn:focus-visible{outline:2px solid rgba(255,255,255,.8);outline-offset:-3px}
 `;
 
 /* bottom bar skin */
@@ -2275,6 +2312,142 @@ class SodaAmll {
     this.toast('SodaGlow · 基于开源项目 Apple Music-like Lyrics');
   }
 
+  /* ---- update check ---- */
+  /* The probe is deliberately not on the boot path: it waits until the overlay
+     has settled, runs at most once per day, and swallows every failure. A
+     network hiccup must never cost the user a lyric page. */
+  loadUpdateState() {
+    try {
+      return JSON.parse(localStorage.getItem(UPDATE_KEY) || '{}') || {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  saveUpdateState(patch) {
+    const next = Object.assign(this.loadUpdateState(), patch);
+    try {
+      localStorage.setItem(UPDATE_KEY, JSON.stringify(next));
+    } catch (e) {}
+    return next;
+  }
+
+  scheduleUpdateCheck() {
+    if (this.__updTimer) return;
+    if (this.settings.autoUpdate === false) return;
+    /* the overlay is injected into every renderer the host creates — image
+       preview, taskbar widget and so on. Only the main window may announce a
+       release, or the user would get one identical prompt per window. */
+    if (location.href.indexOf('main.asar') < 0) return;
+    const DAY = 24 * 3600 * 1000;
+    const st = this.loadUpdateState();
+    const age = Date.now() - (st.at || 0);
+    const wait = age >= DAY ? 6000 : DAY - age;
+    this.__updTimer = setTimeout(() => {
+      this.__updTimer = 0;
+      this.checkUpdate(false);
+    }, wait);
+  }
+
+  /* `manual` is what the About page uses: it always hits the network and always
+     says something, because the user is standing there waiting for an answer. */
+  checkUpdate(manual) {
+    if (this.__updBusy) return;
+    this.__updBusy = true;
+    this.saveUpdateState({ at: Date.now() });
+    const done = () => {
+      this.__updBusy = false;
+    };
+    fetchLatest().then(
+      (rel) => {
+        done();
+        const latest = stripV(rel.tag_name || '');
+        if (!latest) {
+          if (manual) this.toast('暂时拿不到版本信息');
+          return;
+        }
+        this.saveUpdateState({ latest: latest, page: rel.html_url || '' });
+        if (!isNewer(latest, VERSION)) {
+          if (manual) this.toast(`已是最新版本 v${VERSION}`);
+          return;
+        }
+        const st = this.loadUpdateState();
+        /* one announcement per release; "稍后" writes the same field so a
+           dismissed release stays quiet until the next one ships */
+        if (!manual && st.dismissed === latest) return;
+        this.showUpdatePrompt({
+          latest: latest,
+          notes: rel.body || '',
+          page: rel.html_url || `https://github.com/${REPO}/releases/latest`,
+        });
+      },
+      (e) => {
+        done();
+        LOG('update check failed', e && e.message);
+        /* A failed probe must not count as today's answer: rewind the stamp so
+           the next launch tries again in six hours instead of a full day. */
+        if (!manual) this.saveUpdateState({ at: Date.now() - 18 * 3600 * 1000 });
+        if (manual) this.toast('检查更新失败，请稍后再试');
+      }
+    );
+  }
+
+  showUpdatePrompt(info) {
+    this.closeUpdatePrompt();
+    injectStyle('soda-amll-updcss', UPDATE_CSS);
+    const wrap = document.createElement('div');
+    wrap.id = 'soda-amll-upd';
+    /* release bodies are markdown; the card only has room for a few lines of
+       prose, so keep what still reads as a sentence */
+    const notes = summarizeNotes(info.notes, 5);
+    wrap.innerHTML = `
+      <div class="sa-upd-card" role="dialog" aria-modal="true" aria-labelledby="sa-upd-title">
+        <div class="sa-upd-title" id="sa-upd-title">SodaGlow 有新版本</div>
+        <div class="sa-upd-ver">当前 v${VERSION} → 最新 <b>v${info.latest}</b></div>
+        <div class="sa-upd-notes">${notes.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</div>
+        <div class="sa-upd-acts">
+          <button class="sa-upd-btn sa-ghost" data-act="later">稍后</button>
+          <button class="sa-upd-btn sa-main" data-act="open">前往下载</button>
+        </div>
+      </div>`;
+    document.body.appendChild(wrap);
+    this.updEl = wrap;
+    requestAnimationFrame(() => wrap.classList.add('sa-show'));
+    wrap.addEventListener('click', (e) => {
+      if (e.target === wrap) {
+        this.dismissUpdate(info.latest);
+        return;
+      }
+      const act = e.target.dataset && e.target.dataset.act;
+      if (act === 'later') this.dismissUpdate(info.latest);
+      else if (act === 'open') {
+        const how = openExternal(info.page);
+        if (!how) {
+          copyText(info.page);
+          this.toast('下载页链接已复制，去浏览器打开');
+        }
+        this.dismissUpdate(info.latest);
+      }
+    });
+    /* No autofocus: the prompt appears on its own, and a programmatic focus
+       reads as a keyboard interaction — Chrome then paints the focus ring,
+       which on a filled button looks like a second, nested button. The card is
+       still reachable with Tab, and Esc closes it. */
+  }
+
+  dismissUpdate(version) {
+    if (version) this.saveUpdateState({ dismissed: version });
+    this.closeUpdatePrompt();
+  }
+
+  closeUpdatePrompt() {
+    if (!this.updEl) return;
+    const el = this.updEl;
+    this.updEl = null;
+    el.classList.remove('sa-show');
+    setTimeout(() => el.remove(), 190);
+  }
+
   toast(text) {
     let t = document.getElementById('soda-amll-toast');
     if (!t) {
@@ -2368,6 +2541,7 @@ class SodaAmll {
       { page: 'misc', group: 'bar', type: 'range', key: 'barOpacity', label: '底边栏不透明度', hint: '数值越低越通透', min: 0.05, max: 0.9, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
       { page: 'misc', group: 'cover', type: 'range', key: 'barBlur', label: '底边栏模糊强度', hint: 'backdrop-filter 模糊半径', min: 0, max: 60, step: 1, fmt: (v) => `${Math.round(v)}px` },
       { page: 'misc', group: 'cover', type: 'range', key: 'barCover', label: '封面映射强度', hint: '底边栏透出专辑封面', min: 0, max: 0.9, step: 0.01, fmt: (v) => `${Math.round(v * 100)}%` },
+      { page: 'misc', group: 'upd', type: 'switch', key: 'autoUpdate', label: '自动检查更新', hint: '每天向 GitHub 查询一次新版本，发现后弹窗提示' },
 
       /* 调试 */
       { page: 'debug', group: 'main', type: 'debug', key: 'state' },
@@ -2448,11 +2622,19 @@ class SodaAmll {
     if (this.settingsPage === 'about') {
       pane.innerHTML = `
         <div class="sa-about">
-          <h3>Apple Music-like Lyrics 插件</h3>
-          <p>版本 v2.0 · 汽水音乐歌词美化插件</p>
+          <h3>SodaGlow</h3>
+          <p>版本 v${VERSION} · 汽水音乐歌词美化插件</p>
           <p>歌词渲染基于开源项目 Apple Music-like Lyrics（AMLL），提供逐字高亮、模糊与缩放等 Apple Music 风格的歌词动画。</p>
           <p>界面参考网易云音乐「类苹果歌词」插件的交互与布局，快捷键 <b>Ctrl + Alt + L</b> 开关歌词页，<b>Esc</b> 退出。</p>
+          <p><a href="#" class="sa-upd-link">检查更新</a></p>
         </div>`;
+      const link = pane.querySelector('.sa-upd-link');
+      if (link) {
+        link.addEventListener('click', (e) => {
+          e.preventDefault();
+          this.checkUpdate(true);
+        });
+      }
       return;
     }
     let box = null;
@@ -2961,11 +3143,15 @@ if (isDesktopLyricsWindow()) {
   const boot = () => {
     inst.applySettings();
     inst.watchSettingsPage();
+    /* Let the host finish painting before borrowing the network, and let the
+       check itself re-arm once a day after that. */
+    inst.scheduleUpdateCheck();
     window.addEventListener(
       'keydown',
       (e) => {
-        if (e.key === 'Escape' && (inst.open || inst.winEl)) {
-          if (inst.winEl) inst.closeWindow();
+        if (e.key === 'Escape' && (inst.open || inst.winEl || inst.updEl)) {
+          if (inst.updEl) inst.closeUpdatePrompt();
+          else if (inst.winEl) inst.closeWindow();
           else if (inst.menuEl) inst.closeMenu();
           else inst.hide();
         } else if (e.ctrlKey && e.altKey && (e.key === 'l' || e.key === 'L')) {
@@ -2975,7 +3161,7 @@ if (isDesktopLyricsWindow()) {
       },
       true
     );
-    LOG('ready');
+    LOG('ready', 'v' + VERSION);
   };
   if (document.body) boot();
   else document.addEventListener('DOMContentLoaded', boot);
