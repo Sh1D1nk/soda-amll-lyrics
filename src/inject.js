@@ -2894,11 +2894,16 @@ class SodaAmll {
 
   /* ---- "插件" section inside the host settings page ---- */
   mountAppSettings() {
-    const st = document.querySelector('.setting');
-    if (!st) return;
-    const menu = st.querySelector('.menu');
-    const nav = st.querySelector('.nav');
+    /* `.setting` is not unique: the host also wears that class on the topbar
+       gear button that routes to /setting. `querySelector('.setting')` returns
+       the first in document order, which is that button — it has no `.menu`,
+       so the whole injection silently bailed. Anchor on the settings root that
+       actually owns a `.menu` instead. */
+    const menu = document.querySelector('.setting .menu') || document.querySelector('.setting .content .menu');
     if (!menu) return;
+    const st = menu.closest('.setting') || document.querySelector('.setting');
+    if (!st) return;
+    const nav = st.querySelector('.nav');
     /* the host can re-render while the form is being built, leaving it short;
        compare against the expected row count and rebuild when it came out incomplete */
     const existing = document.getElementById('sa-plugin-host');

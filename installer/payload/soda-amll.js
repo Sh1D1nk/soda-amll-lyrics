@@ -16442,11 +16442,11 @@ html[data-sa-bar="blur"] .bottom-player::before{
     }
     /* ---- "插件" section inside the host settings page ---- */
     mountAppSettings() {
-      const st = document.querySelector(".setting");
-      if (!st) return;
-      const menu = st.querySelector(".menu");
-      const nav = st.querySelector(".nav");
+      const menu = document.querySelector(".setting .menu") || document.querySelector(".setting .content .menu");
       if (!menu) return;
+      const st = menu.closest(".setting") || document.querySelector(".setting");
+      if (!st) return;
+      const nav = st.querySelector(".nav");
       const existing = document.getElementById("sa-plugin-host");
       if (existing) {
         const nav2 = this.settingsNav();
