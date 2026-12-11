@@ -192,7 +192,7 @@ function toAmllLines(lyrics, opts) {
       push(words, startTime, startTime + duration);
     }
   } else {
-    const parsed = raw.map((l, i) => parseLrcLine(l, raw[i + 1])).filter(Boolean);
+    const parsed = raw.map((l, i) => parseLrcLine(l, raw[i + 1])).filter((p) => p && p.text);
     for (const p of parsed) push([{ word: p.text, startTime: p.startTime, endTime: p.endTime }], p.startTime, p.endTime);
   }
   out.sort((a, b) => a.startTime - b.startTime);
@@ -639,15 +639,87 @@ class SodaAmll {
     }
     tp.receiveTransport((msg) => {
       try {
-        if (!msg || msg.serviceId !== 'sharedState' || !msg.arguments) return msg;
+        if (!msg) return msg;
+        /* the answer to one of our own `get` requests — this is the only path
+           that works when the plugin attaches while a song is already playing */
+        if (msg.type === 'method.return') {
+          const id = msg.requestId != null ? String(msg.requestId) : '';
+          if (this.__pullIds && this.__pullIds.has(id)) {
+            this.__pullIds.delete(id);
+            const r = msg.return;
+            if (r && r.type === 'success' && r.result && typeof r.result === 'object') this.onState(r.result);
+          }
+          return msg;
+        }
+        if (msg.serviceId !== 'sharedState' || !msg.arguments) return msg;
         const s = msg.arguments[0];
-        if (s && typeof s.progressSeconds === 'number' && 'mediaDetail' in s) this.onState(s);
+        if (s && typeof s === 'object' && 'mediaDetail' in s) this.onState(s);
       } catch (e) {
         LOG('transport handler error', e);
       }
       return msg;
     });
     LOG('transport hooked');
+    /* Nothing pushes a snapshot to a listener that subscribed late, so a plugin
+       that attaches mid-song would sit on an empty page until the user happened
+       to touch the player. Ask for the current state instead, and keep asking
+       for a short while in case the host's service is not up yet. */
+    this.pullState();
+  }
+
+  /* ask sharedState for the current player snapshot */
+  pullState() {
+    const tp = window.transportPort;
+    if (!tp || typeof tp.sendTransport !== 'function') return;
+    /* already holding a snapshot that carries lyrics — nothing to fetch */
+    if (this.state && this.state.mediaDetail && this.state.mediaDetail.lyrics && this.state.mediaDetail.lyrics.content) {
+      this.__pullTries = 0;
+      return;
+    }
+    const id = 'sa-pull-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
+    const ids = this.__pullIds || (this.__pullIds = new Set());
+    ids.add(id);
+    /* drop stale ids so a host that never answers cannot grow this forever */
+    if (ids.size > 16) ids.delete(ids.values().next().value);
+    try {
+      tp.sendTransport({
+        type: 'method.invoke',
+        fromWorkerId: 'rendererLyrics',
+        toServiceId: 'sharedState',
+        methodName: 'get',
+        requestId: id,
+        arguments: ['player'],
+        callbacks: {},
+      });
+    } catch (e) {}
+    const tries = (this.__pullTries || 0) + 1;
+    if (tries > 6) {
+      this.__pullTries = 0;
+      return;
+    }
+    this.__pullTries = tries;
+    clearTimeout(this.__pullTimer);
+    this.__pullTimer = setTimeout(() => this.pullState(), tries < 3 ? 350 : 1200);
+  }
+
+  /* Did the lyric payload actually change? The host ships a track's metadata
+     first and its lyrics a beat later, so "same track" does not mean "same
+     lyrics" — and rebuilding only on a track change left the page holding
+     whatever partial payload landed first, which is exactly what you get when
+     the plugin is opened on a song that is already playing.
+     Compares the strings themselves: identical references short-circuit in the
+     engine, and this runs on every transport message, so it must not allocate. */
+  lyricChanged(md) {
+    const ly = md && md.lyrics;
+    const tr = (ly && ly.translations) || null;
+    const c = (ly && ly.content) || '';
+    const cn = (tr && tr.cn) || '';
+    const ro = (tr && (tr.roma || tr.romalrc || tr.roman)) || '';
+    if (c === this.__sigC && cn === this.__sigCn && ro === this.__sigRo) return false;
+    this.__sigC = c;
+    this.__sigCn = cn;
+    this.__sigRo = ro;
+    return true;
   }
 
   onState(s) {
@@ -659,9 +731,16 @@ class SodaAmll {
     const ms = this.durationMs ? Math.min(raw, this.durationMs) : raw;
 
     const md = s.mediaDetail;
-    const key = md && md.playable ? md.playable.key || md.playable.id : null;
-    const trackChanged = !!(key && key !== this.trackKey);
-    if (trackChanged) this.trackKey = key;
+    const pl = (md && md.playable) || {};
+    /* The host is not guaranteed to put a stable id on `playable`, and keying
+       the whole pipeline off `playable.key` alone meant a payload without one
+       never counted as a track at all — the lyric page then stayed on
+       "等待播放信息…" forever. Fall back through the same chain the desktop
+       lyrics window uses, and treat the very first payload as a track even
+       when no id can be found. */
+    const key = pl.key || pl.id || (md && md.id) || pl.name || '';
+    const trackChanged = key ? key !== this.trackKey : !this.__trackApplied;
+    if (key) this.trackKey = key;
 
     /* progressSeconds is a coarse value that the host re-broadcasts alongside
        every unrelated player-state change (play/pause, volume, queue…), so
@@ -700,12 +779,22 @@ class SodaAmll {
        that against the previous state made the first paint of a new track show
        the old artwork until the next message corrected it. */
     this.state = s;
+
+    /* The host ships a track's metadata first and its lyrics a beat later, so
+       "same track" does not mean "same lyrics". Rebuilding only on a track
+       change left the page holding whatever partial payload landed first —
+       which is exactly what you get when the plugin is opened on a song that is
+       already playing. */
+    const lyricChanged = this.lyricChanged(md);
+
     if (trackChanged) {
+      this.__trackApplied = true;
       this.applyTrack(md, Math.abs(ms - est) > 400);
       /* an explicit prev/next press already animated its own button */
       if (performance.now() - (this.lastTransportAt || 0) > 1200) this.pulseTransport('both');
-    } else if (this.player && Math.abs(ms - est) > 900) {
-      this.player.setCurrentTime(ms, true);
+    } else {
+      if (lyricChanged) this.rebuildLyrics();
+      if (this.player && Math.abs(ms - est) > 900) this.player.setCurrentTime(ms, true);
     }
     if (this.open) {
       /* applyTrack already repainted the metadata, so only the ordinary
@@ -729,12 +818,8 @@ class SodaAmll {
        and let applyCover fade the real one in when it arrives. */
     const cover = coverUrl(pl.cover_url);
     if (cover) this.applyCover(cover);
-    const lines = toAmllLines(md && md.lyrics, this.settings);
-    /* drives the lyric column fold-out; keyed off the lines that actually made
-       it into the player, not off the raw payload. */
-    this.hasLyric = lines.length > 0;
-    this.__lines = lines;
-    LOG('track', pl.name, 'lines', lines.length);
+    this.parseLyrics(md);
+    LOG('track', pl.name, 'lines', (this.__lines || []).length);
     this.fab();
     this.applyBarCover();
     if (!this.player) return;
@@ -743,12 +828,24 @@ class SodaAmll {
        lines and pay for them on the next open — otherwise every song skipped
        while just listening rebuilds a view that is never seen. */
     if (this.open) {
-      this.pushLyricLines(lines, seek);
+      this.pushLyricLines(this.__lines || [], seek);
       this.paintMeta();
       this.paintTheme();
     } else {
       this.__linesDirty = true;
     }
+  }
+
+  /* parse the current payload's lyrics into __lines. Kept apart from
+     applyTrack() so a late-arriving lyric payload can refresh the view without
+     re-running the whole track change (cover, palette, generation bump). */
+  parseLyrics(md) {
+    const lines = toAmllLines(md && md.lyrics, this.settings);
+    /* drives the lyric column fold-out; keyed off the lines that actually made
+       it into the player, not off the raw payload. */
+    this.hasLyric = lines.length > 0;
+    this.__lines = lines;
+    return lines;
   }
 
   /* hands parsed lines to the player; kept apart from applyTrack so the DOM cost
@@ -775,18 +872,18 @@ class SodaAmll {
   }
 
   rebuildLyrics() {
-    if (!this.player || !this.state || !this.state.mediaDetail) return;
-    const t = this.playing ? this.baseMs + (performance.now() - this.baseAt) : this.baseMs;
-    const lines = toAmllLines(this.state.mediaDetail.lyrics, this.settings);
-    this.hasLyric = lines.length > 0;
-    this.__lines = lines;
+    if (!this.state) return;
+    const md = this.state.mediaDetail;
+    this.parseLyrics(md);
+    if (!this.player) return;
     if (!this.open) {
       this.__linesDirty = true;
       return;
     }
-    this.__linesDirty = false;
-    this.__pushed = true;
-    this.player.setLyricLines(lines, t);
+    /* the lines themselves are already parsed, so go through the same funnel a
+       track change uses: it seeds from the live clock and flushes the rebuild's
+       layout while nothing is watching the column yet */
+    this.pushLyricLines(this.__lines || [], false);
     this.paintMeta();
   }
 
@@ -1804,6 +1901,11 @@ class SodaAmll {
     this.root.style.display = '';
     this.visible = true;
     this.open = true;
+    /* Opening the page on a song that is already playing is exactly the case
+       the passive feed cannot cover: the host has no reason to re-broadcast for
+       a listener that just showed up. Ask for a snapshot, and let the answer
+       (or the next ordinary tick) fill the page in. */
+    this.pullState();
     /* the root only exists from here on, so settings-driven classes land now */
     this.applySettings();
     /* opening the page should not animate the lyric column into place, so snap

@@ -12747,6 +12747,7 @@ void main() {
       lines: [],
       reportMs: void 0,
       lastContent: null,
+      lastSig: null,
       trackKey: "",
       cover: ""
     };
@@ -13073,6 +13074,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       }
       const cbKeys = /* @__PURE__ */ new Map();
       const reqKeys = /* @__PURE__ */ new Map();
+      const pullIds = /* @__PURE__ */ new Set();
       try {
         const origSend = tp.sendTransport.bind(tp);
         tp.sendTransport = function(data) {
@@ -13103,8 +13105,12 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             const arg = msg.arguments && msg.arguments[0];
             if (key === "player" || arg && typeof arg === "object" && "mediaDetail" in arg) ingest(arg);
           } else if (msg.type === "method.return" && msg.return && msg.return.type === "success") {
-            const key = reqKeys.get(String(msg.requestId));
-            if (key === "player") ingest(msg.return.result);
+            const id = String(msg.requestId);
+            const key = reqKeys.get(id) || (pullIds.has(id) ? "player" : "");
+            if (key === "player") {
+              pullIds.delete(id);
+              ingest(msg.return.result);
+            }
           }
         } catch (e) {
           if (!window.__saDlErr) window.__saDlErr = "transport: " + e;
@@ -13112,10 +13118,33 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         return msg;
       });
       window.__saDlTransport = true;
+      let tries = 0;
+      const pull = () => {
+        if (S.lastContent || tries >= 6) return;
+        tries += 1;
+        const id = "sa-dl-pull-" + Date.now() + "-" + Math.floor(Math.random() * 1e6);
+        pullIds.add(id);
+        if (pullIds.size > 16) pullIds.delete(pullIds.values().next().value);
+        try {
+          tp.sendTransport({
+            type: "method.invoke",
+            fromWorkerId: "rendererLyrics",
+            toServiceId: "sharedState",
+            methodName: "get",
+            requestId: id,
+            arguments: ["player"],
+            callbacks: {}
+          });
+        } catch (e) {
+        }
+        setTimeout(pull, tries < 3 ? 350 : 1200);
+      };
+      pull();
     }
     function clearLyrics() {
       S.lines = [];
       S.lastContent = null;
+      S.lastSig = null;
       needPush = false;
       pushedOnce = false;
       window.__saDlLines = 0;
@@ -13156,6 +13185,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         } catch (e) {
         }
       }
+      if (S.playing !== wasPlaying) wake();
       const md = s.mediaDetail || {};
       const pl = md.playable || {};
       const key = pl.key || pl.id || md.id || pl.name || md.name || "";
@@ -13175,9 +13205,12 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         if (S.lines.length && (trackChanged || !s.isLoading)) clearLyrics();
         return;
       }
-      if (content === S.lastContent) return;
+      const tr = lyric && lyric.translations || {};
+      const sig = `${content.length}|${(tr.cn || "").length}|${(tr.roma || tr.romalrc || tr.roman || "").length}`;
+      if (sig === S.lastSig) return;
       const parsed = parseLyrics(content, lyric.translations);
       S.lastContent = content;
+      S.lastSig = sig;
       if (!parsed.length) {
         if (S.lines.length) clearLyrics();
         return;
@@ -13185,6 +13218,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       S.lines = parsed;
       needPush = true;
       window.__saDlLines = parsed.length;
+      wake();
     }
     function seekSeconds(sec) {
       const tp = window.transportPort;
@@ -13282,9 +13316,35 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     }
     let settleUntil = 0;
     let flowRunning = true;
+    let rafOn = false;
+    let idleTimer = 0;
     function kick(ms) {
       const until = performance.now() + (ms || 1200);
       if (until > settleUntil) settleUntil = until;
+      wake();
+    }
+    function wake() {
+      if (idleTimer) {
+        clearInterval(idleTimer);
+        idleTimer = 0;
+      }
+      if (rafOn) return;
+      rafOn = true;
+      lastT = 0;
+      raf = requestAnimationFrame(loop);
+    }
+    function idleCheck() {
+      try {
+        const was = locked;
+        syncLocked();
+        if (locked !== was) {
+          kick(600);
+          return;
+        }
+        const base = appFontSize();
+        if (base && Math.round(base * cfg.fontScale) !== lastFontSize) kick(600);
+      } catch (e) {
+      }
     }
     function setFlowRunning(run) {
       if (!flow || flowRunning === run) return;
@@ -13323,6 +13383,13 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         setFlowRunning(visible && (S.playing || t < settleUntil));
       } catch (e) {
         if (!window.__saDlErr) window.__saDlErr = String(e && e.stack || e);
+      }
+      if (!S.playing && t >= settleUntil) {
+        rafOn = false;
+        raf = 0;
+        setFlowRunning(false);
+        if (!idleTimer) idleTimer = setInterval(idleCheck, 500);
+        return;
       }
       raf = requestAnimationFrame(loop);
     }
@@ -13572,6 +13639,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
             if (w !== lastW) {
               lastW = w;
               needPush = true;
+              wake();
             }
           }).observe(host);
         }
@@ -13601,7 +13669,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
           else kick(800);
         });
         greet();
-        if (!raf) raf = requestAnimationFrame(loop);
+        wake();
         return;
       }
       if (retries > 0) setTimeout(() => waitForDom(retries - 1), retries > 30 ? 50 : 300);
@@ -13787,7 +13855,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         push(words, startTime, startTime + duration);
       }
     } else {
-      const parsed = raw.map((l, i) => parseLrcLine(l, raw[i + 1])).filter(Boolean);
+      const parsed = raw.map((l, i) => parseLrcLine(l, raw[i + 1])).filter((p2) => p2 && p2.text);
       for (const p2 of parsed) push([{ word: p2.text, startTime: p2.startTime, endTime: p2.endTime }], p2.startTime, p2.endTime);
     }
     out.sort((a, b) => a.startTime - b.startTime);
@@ -14177,15 +14245,78 @@ html[data-sa-bar="blur"] .bottom-player::before{
       }
       tp.receiveTransport((msg) => {
         try {
-          if (!msg || msg.serviceId !== "sharedState" || !msg.arguments) return msg;
+          if (!msg) return msg;
+          if (msg.type === "method.return") {
+            const id = msg.requestId != null ? String(msg.requestId) : "";
+            if (this.__pullIds && this.__pullIds.has(id)) {
+              this.__pullIds.delete(id);
+              const r = msg.return;
+              if (r && r.type === "success" && r.result && typeof r.result === "object") this.onState(r.result);
+            }
+            return msg;
+          }
+          if (msg.serviceId !== "sharedState" || !msg.arguments) return msg;
           const s = msg.arguments[0];
-          if (s && typeof s.progressSeconds === "number" && "mediaDetail" in s) this.onState(s);
+          if (s && typeof s === "object" && "mediaDetail" in s) this.onState(s);
         } catch (e) {
           LOG("transport handler error", e);
         }
         return msg;
       });
       LOG("transport hooked");
+      this.pullState();
+    }
+    /* ask sharedState for the current player snapshot */
+    pullState() {
+      const tp = window.transportPort;
+      if (!tp || typeof tp.sendTransport !== "function") return;
+      if (this.state && this.state.mediaDetail && this.state.mediaDetail.lyrics && this.state.mediaDetail.lyrics.content) {
+        this.__pullTries = 0;
+        return;
+      }
+      const id = "sa-pull-" + Date.now() + "-" + Math.floor(Math.random() * 1e6);
+      const ids = this.__pullIds || (this.__pullIds = /* @__PURE__ */ new Set());
+      ids.add(id);
+      if (ids.size > 16) ids.delete(ids.values().next().value);
+      try {
+        tp.sendTransport({
+          type: "method.invoke",
+          fromWorkerId: "rendererLyrics",
+          toServiceId: "sharedState",
+          methodName: "get",
+          requestId: id,
+          arguments: ["player"],
+          callbacks: {}
+        });
+      } catch (e) {
+      }
+      const tries = (this.__pullTries || 0) + 1;
+      if (tries > 6) {
+        this.__pullTries = 0;
+        return;
+      }
+      this.__pullTries = tries;
+      clearTimeout(this.__pullTimer);
+      this.__pullTimer = setTimeout(() => this.pullState(), tries < 3 ? 350 : 1200);
+    }
+    /* Did the lyric payload actually change? The host ships a track's metadata
+       first and its lyrics a beat later, so "same track" does not mean "same
+       lyrics" — and rebuilding only on a track change left the page holding
+       whatever partial payload landed first, which is exactly what you get when
+       the plugin is opened on a song that is already playing.
+       Compares the strings themselves: identical references short-circuit in the
+       engine, and this runs on every transport message, so it must not allocate. */
+    lyricChanged(md) {
+      const ly = md && md.lyrics;
+      const tr = ly && ly.translations || null;
+      const c = ly && ly.content || "";
+      const cn = tr && tr.cn || "";
+      const ro = tr && (tr.roma || tr.romalrc || tr.roman) || "";
+      if (c === this.__sigC && cn === this.__sigCn && ro === this.__sigRo) return false;
+      this.__sigC = c;
+      this.__sigCn = cn;
+      this.__sigRo = ro;
+      return true;
     }
     onState(s) {
       const now = performance.now();
@@ -14194,9 +14325,10 @@ html[data-sa-bar="blur"] .bottom-player::before{
       const raw = (s.progressSeconds || 0) * 1e3;
       const ms = this.durationMs ? Math.min(raw, this.durationMs) : raw;
       const md = s.mediaDetail;
-      const key = md && md.playable ? md.playable.key || md.playable.id : null;
-      const trackChanged = !!(key && key !== this.trackKey);
-      if (trackChanged) this.trackKey = key;
+      const pl = md && md.playable || {};
+      const key = pl.key || pl.id || md && md.id || pl.name || "";
+      const trackChanged = key ? key !== this.trackKey : !this.__trackApplied;
+      if (key) this.trackKey = key;
       if (trackChanged) this.__reportMs = void 0;
       if (this.__reportMs === void 0 || ms !== this.__reportMs) {
         this.__reportMs = ms;
@@ -14222,11 +14354,14 @@ html[data-sa-bar="blur"] .bottom-player::before{
         this.paintVolume();
       }
       this.state = s;
+      const lyricChanged = this.lyricChanged(md);
       if (trackChanged) {
+        this.__trackApplied = true;
         this.applyTrack(md, Math.abs(ms - est) > 400);
         if (performance.now() - (this.lastTransportAt || 0) > 1200) this.pulseTransport("both");
-      } else if (this.player && Math.abs(ms - est) > 900) {
-        this.player.setCurrentTime(ms, true);
+      } else {
+        if (lyricChanged) this.rebuildLyrics();
+        if (this.player && Math.abs(ms - est) > 900) this.player.setCurrentTime(ms, true);
       }
       if (this.open) {
         if (!trackChanged) this.paintMeta();
@@ -14238,20 +14373,27 @@ html[data-sa-bar="blur"] .bottom-player::before{
       this.__trackGen = (this.__trackGen || 0) + 1;
       const cover = coverUrl2(pl.cover_url);
       if (cover) this.applyCover(cover);
-      const lines = toAmllLines(md && md.lyrics, this.settings);
-      this.hasLyric = lines.length > 0;
-      this.__lines = lines;
-      LOG("track", pl.name, "lines", lines.length);
+      this.parseLyrics(md);
+      LOG("track", pl.name, "lines", (this.__lines || []).length);
       this.fab();
       this.applyBarCover();
       if (!this.player) return;
       if (this.open) {
-        this.pushLyricLines(lines, seek);
+        this.pushLyricLines(this.__lines || [], seek);
         this.paintMeta();
         this.paintTheme();
       } else {
         this.__linesDirty = true;
       }
+    }
+    /* parse the current payload's lyrics into __lines. Kept apart from
+       applyTrack() so a late-arriving lyric payload can refresh the view without
+       re-running the whole track change (cover, palette, generation bump). */
+    parseLyrics(md) {
+      const lines = toAmllLines(md && md.lyrics, this.settings);
+      this.hasLyric = lines.length > 0;
+      this.__lines = lines;
+      return lines;
     }
     /* hands parsed lines to the player; kept apart from applyTrack so the DOM cost
        can be deferred to the moment the page is actually visible. */
@@ -14268,18 +14410,15 @@ html[data-sa-bar="blur"] .bottom-player::before{
       }
     }
     rebuildLyrics() {
-      if (!this.player || !this.state || !this.state.mediaDetail) return;
-      const t = this.playing ? this.baseMs + (performance.now() - this.baseAt) : this.baseMs;
-      const lines = toAmllLines(this.state.mediaDetail.lyrics, this.settings);
-      this.hasLyric = lines.length > 0;
-      this.__lines = lines;
+      if (!this.state) return;
+      const md = this.state.mediaDetail;
+      this.parseLyrics(md);
+      if (!this.player) return;
       if (!this.open) {
         this.__linesDirty = true;
         return;
       }
-      this.__linesDirty = false;
-      this.__pushed = true;
-      this.player.setLyricLines(lines, t);
+      this.pushLyricLines(this.__lines || [], false);
       this.paintMeta();
     }
     /* ---- ui ---- */
@@ -15186,6 +15325,7 @@ html[data-sa-bar="blur"] .bottom-player::before{
       this.root.style.display = "";
       this.visible = true;
       this.open = true;
+      this.pullState();
       this.applySettings();
       this.__nolyric = !this.hasLyric;
       this.__foldToken = (this.__foldToken || 0) + 1;

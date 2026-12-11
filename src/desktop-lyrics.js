@@ -237,6 +237,7 @@ export function initDesktopLyrics(amllCssText) {
     lines: [],
     reportMs: undefined,
     lastContent: null,
+    lastSig: null,
     trackKey: '',
     cover: '',
   };
@@ -579,6 +580,9 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
 
     const cbKeys = new Map();
     const reqKeys = new Map();
+    /* our own `get` requests: the host answers those on `method.return`, which
+       is the only way a window that opened mid-song ever gets a snapshot */
+    const pullIds = new Set();
     try {
       const origSend = tp.sendTransport.bind(tp);
       tp.sendTransport = function (data) {
@@ -608,8 +612,12 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
           const arg = msg.arguments && msg.arguments[0];
           if (key === 'player' || (arg && typeof arg === 'object' && 'mediaDetail' in arg)) ingest(arg);
         } else if (msg.type === 'method.return' && msg.return && msg.return.type === 'success') {
-          const key = reqKeys.get(String(msg.requestId));
-          if (key === 'player') ingest(msg.return.result);
+          const id = String(msg.requestId);
+          const key = reqKeys.get(id) || (pullIds.has(id) ? 'player' : '');
+          if (key === 'player') {
+            pullIds.delete(id);
+            ingest(msg.return.result);
+          }
         }
       } catch (e) {
         if (!window.__saDlErr) window.__saDlErr = 'transport: ' + e;
@@ -617,12 +625,37 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       return msg;
     });
     window.__saDlTransport = true;
+
+    /* 这个窗口可能是歌曲播到一半才打开的：宿主不会为新来的订阅者重推一次，
+       所以自己伸手要一份当前快照。服务还没起来就隔一会儿再要，最多几次。 */
+    let tries = 0;
+    const pull = () => {
+      if (S.lastContent || tries >= 6) return;
+      tries += 1;
+      const id = 'sa-dl-pull-' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
+      pullIds.add(id);
+      if (pullIds.size > 16) pullIds.delete(pullIds.values().next().value);
+      try {
+        tp.sendTransport({
+          type: 'method.invoke',
+          fromWorkerId: 'rendererLyrics',
+          toServiceId: 'sharedState',
+          methodName: 'get',
+          requestId: id,
+          arguments: ['player'],
+          callbacks: {},
+        });
+      } catch (e) {}
+      setTimeout(pull, tries < 3 ? 350 : 1200);
+    };
+    pull();
   }
 
   /* 清空歌词：交还给原生显示（官方在无歌词时有「暂无歌词」占位） */
   function clearLyrics() {
     S.lines = [];
     S.lastContent = null;
+    S.lastSig = null;
     needPush = false;
     pushedOnce = false;
     window.__saDlLines = 0;
@@ -665,6 +698,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         else player.pause();
       } catch (e) {}
     }
+    /* 播放状态变了就得重新跑起来；暂停时循环可能已经停了 */
+    if (S.playing !== wasPlaying) wake();
 
     const md = s.mediaDetail || {};
     const pl = md.playable || {};
@@ -689,10 +724,15 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       if (S.lines.length && (trackChanged || !s.isLoading)) clearLyrics();
       return;
     }
-    if (content === S.lastContent) return;
+    /* 歌词正文和翻译是分两次到的：只比对正文的话，翻译晚到的那一份永远进不来，
+       窗口里就只剩原文。签名把翻译也算进去。 */
+    const tr = (lyric && lyric.translations) || {};
+    const sig = `${content.length}|${(tr.cn || '').length}|${(tr.roma || tr.romalrc || tr.roman || '').length}`;
+    if (sig === S.lastSig) return;
 
     const parsed = parseLyrics(content, lyric.translations);
     S.lastContent = content;
+    S.lastSig = sig;
     if (!parsed.length) {
       /* 有歌词文本但解析不出任何一行（纯音乐占位之类），同样清掉 */
       if (S.lines.length) clearLyrics();
@@ -701,6 +741,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
     S.lines = parsed;
     needPush = true;
     window.__saDlLines = parsed.length;
+    /* 循环可能正停着（暂停中），新歌词到了得把它叫起来推一次 */
+    wake();
   }
 
   function seekSeconds(sec) {
@@ -812,11 +854,45 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
    * 这里让它们在该停的时候停掉。 */
   let settleUntil = 0;
   let flowRunning = true;
+  let rafOn = false;
+  let idleTimer = 0;
 
   /* 需要重排 / 重绘时踢一脚，保证暂停状态下改设置也能刷新 */
   function kick(ms) {
     const until = performance.now() + (ms || 1200);
     if (until > settleUntil) settleUntil = until;
+    wake();
+  }
+
+  /* 循环完全停下来之后，任何会改变画面的事情都要从这里把它叫醒。
+     暂停且弹簧已经收敛时，这个窗口本来就没有逐帧跑的必要——让它彻底停掉，
+     而不是留一个每帧只做两次 classList 查询的空转回调。 */
+  function wake() {
+    if (idleTimer) {
+      clearInterval(idleTimer);
+      idleTimer = 0;
+    }
+    if (rafOn) return;
+    rafOn = true;
+    lastT = 0;
+    raf = requestAnimationFrame(loop);
+  }
+
+  /* 循环停着的时候，还有两件事必须继续跟：宿主窗口的「锁定」状态，和官方
+     设置里的「桌面歌词字号」。它们都由宿主在窗口外改，插件收不到事件。
+     用 500ms 的低频心跳代替 60fps 的空转——查一次 classList 而已。 */
+  function idleCheck() {
+    try {
+      const was = locked;
+      syncLocked();
+      if (locked !== was) {
+        kick(600);
+        return;
+      }
+      /* 字号变了才值得重新排版；syncFont 自己有 2s 的节流 */
+      const base = appFontSize();
+      if (base && Math.round(base * cfg.fontScale) !== lastFontSize) kick(600);
+    } catch (e) {}
   }
 
   function setFlowRunning(run) {
@@ -861,6 +937,15 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
       setFlowRunning(visible && (S.playing || t < settleUntil));
     } catch (e) {
       if (!window.__saDlErr) window.__saDlErr = String((e && e.stack) || e);
+    }
+    /* 没有任何东西还需要下一帧：停掉循环，改由低频心跳盯着锁定状态和字号。
+       注意要在循环体之后判断——本帧可能刚刚推了歌词并 kick 过。 */
+    if (!S.playing && t >= settleUntil) {
+      rafOn = false;
+      raf = 0;
+      setFlowRunning(false);
+      if (!idleTimer) idleTimer = setInterval(idleCheck, 500);
+      return;
     }
     raf = requestAnimationFrame(loop);
   }
@@ -1128,6 +1213,8 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
           if (w !== lastW) {
             lastW = w;
             needPush = true;
+            /* 宽度变了要重新排歌词，循环可能正停着 */
+            wake();
           }
         }).observe(host);
       }
@@ -1159,7 +1246,7 @@ html.sa-dl .sa-dl-toast.out{opacity:0;filter:blur(10px);transform:translate(-50%
         else kick(800);
       });
       greet();
-      if (!raf) raf = requestAnimationFrame(loop);
+      wake();
       return;
     }
     if (retries > 0) setTimeout(() => waitForDom(retries - 1), retries > 30 ? 50 : 300);
