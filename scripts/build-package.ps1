@@ -48,12 +48,20 @@ Ok ("payload\soda-amll.js（{0:N0} 字节）" -f (Get-Item -LiteralPath $distPlu
 Step "组装 release\$name"
 if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage -Force | Out-Null
-foreach ($f in @('Setup.ps1', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'Install.bat', 'Uninstall.bat', 'README.txt')) {
+foreach ($f in @('Setup.ps1', 'Ui.xaml', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'IconTool.ps1', 'Install.bat', 'Uninstall.bat', 'README.txt')) {
   $src = Join-Path $installerSrc $f
   if (-not (Test-Path -LiteralPath $src)) { throw "缺少安装器文件：$src" }
   Copy-Item -LiteralPath $src -Destination $stage -Force
 }
 Copy-Item -LiteralPath (Join-Path $installerSrc 'payload') -Destination $stage -Recurse -Force
+# 安装器窗口图标与标题字体：目录版放在 assets\ 下
+$assetsDir = Join-Path $stage 'assets'
+if (-not (Test-Path -LiteralPath $assetsDir)) { New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null }
+foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf')) {
+  $src = Join-Path $installerSrc "assets\$a"
+  if (-not (Test-Path -LiteralPath $src)) { throw "缺少资源文件：$src" }
+  Copy-Item -LiteralPath $src -Destination (Join-Path $assetsDir $a) -Force
+}
 Ok ((Get-ChildItem -LiteralPath $stage -Recurse -File).Count.ToString() + ' 个文件')
 
 Step '生成 ZIP'
@@ -78,8 +86,13 @@ if (-not (Test-Path -LiteralPath $iexpress)) {
   Copy-Item -Path (Join-Path $stage '*') -Destination $flat -Recurse -Force
   Copy-Item -Path (Join-Path $stage 'payload\*') -Destination $flat -Force
   Remove-Item -LiteralPath (Join-Path $flat 'payload') -Recurse -Force
+  # IExpress 不支持子目录，图标和标题字体要平铺到根目录
+  foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf')) {
+    Copy-Item -LiteralPath (Join-Path $stage "assets\$a") -Destination (Join-Path $flat $a) -Force
+  }
+  Remove-Item -LiteralPath (Join-Path $flat 'assets') -Recurse -Force
 
-  $files = @('Install.bat', 'Uninstall.bat', 'Setup.ps1', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'README.txt', 'entry.js', 'soda-amll.js')
+  $files = @('Install.bat', 'Uninstall.bat', 'Setup.ps1', 'Ui.xaml', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'IconTool.ps1', 'README.txt', 'entry.js', 'soda-amll.js', 'app.ico', 'SodaGlow-Serif.ttf')
   $strings = New-Object System.Collections.ArrayList
   $null = $strings.Add('[Strings]')
   $null = $strings.Add('InstallPrompt=')
