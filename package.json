@@ -4,14 +4,16 @@
   "private": true,
   "description": "SodaGlow —— 汽水音乐歌词美化插件",
   "type": "module",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "build": "node build.mjs",
     "test": "node tests/update.test.mjs",
     "package": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-package.ps1"
   },
   "dependencies": {
-    "@applemusic-like-lyrics/core": "^0.6.0",
-    "@applemusic-like-lyrics/lyric": "^1.1.0",
+    "@applemusic-like-lyrics/core": "^0.6.0"
+  },
+  "devDependencies": {
     "esbuild": "^0.28.2"
   }
 }

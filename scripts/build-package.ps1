@@ -57,10 +57,16 @@ Copy-Item -LiteralPath (Join-Path $installerSrc 'payload') -Destination $stage -
 # 安装器窗口图标与标题字体：目录版放在 assets\ 下
 $assetsDir = Join-Path $stage 'assets'
 if (-not (Test-Path -LiteralPath $assetsDir)) { New-Item -ItemType Directory -Path $assetsDir -Force | Out-Null }
-foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf')) {
+foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf', 'OFL.txt')) {
   $src = Join-Path $installerSrc "assets\$a"
   if (-not (Test-Path -LiteralPath $src)) { throw "缺少资源文件：$src" }
   Copy-Item -LiteralPath $src -Destination (Join-Path $assetsDir $a) -Force
+}
+# 许可证与第三方声明随包分发（AGPL 与 OFL 都要求附带）
+foreach ($f in @('LICENSE', 'THIRD_PARTY_NOTICES.md')) {
+  $src = Join-Path $root $f
+  if (-not (Test-Path -LiteralPath $src)) { throw "缺少许可文件：$src" }
+  Copy-Item -LiteralPath $src -Destination (Join-Path $stage $f) -Force
 }
 Ok ((Get-ChildItem -LiteralPath $stage -Recurse -File).Count.ToString() + ' 个文件')
 
@@ -86,13 +92,13 @@ if (-not (Test-Path -LiteralPath $iexpress)) {
   Copy-Item -Path (Join-Path $stage '*') -Destination $flat -Recurse -Force
   Copy-Item -Path (Join-Path $stage 'payload\*') -Destination $flat -Force
   Remove-Item -LiteralPath (Join-Path $flat 'payload') -Recurse -Force
-  # IExpress 不支持子目录，图标和标题字体要平铺到根目录
-  foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf')) {
+  # IExpress 不支持子目录，图标、字体和字体许可要平铺到根目录
+  foreach ($a in @('app.ico', 'SodaGlow-Serif.ttf', 'OFL.txt')) {
     Copy-Item -LiteralPath (Join-Path $stage "assets\$a") -Destination (Join-Path $flat $a) -Force
   }
   Remove-Item -LiteralPath (Join-Path $flat 'assets') -Recurse -Force
 
-  $files = @('Install.bat', 'Uninstall.bat', 'Setup.ps1', 'Ui.xaml', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'IconTool.ps1', 'README.txt', 'entry.js', 'soda-amll.js', 'app.ico', 'SodaGlow-Serif.ttf')
+  $files = @('Install.bat', 'Uninstall.bat', 'Setup.ps1', 'Ui.xaml', 'install.ps1', 'uninstall.ps1', 'AmllCommon.ps1', 'AsarTool.ps1', 'IconTool.ps1', 'README.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'OFL.txt', 'entry.js', 'soda-amll.js', 'app.ico', 'SodaGlow-Serif.ttf')
   $strings = New-Object System.Collections.ArrayList
   $null = $strings.Add('[Strings]')
   $null = $strings.Add('InstallPrompt=')

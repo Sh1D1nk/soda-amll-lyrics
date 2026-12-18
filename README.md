@@ -5,7 +5,7 @@
 把汽水音乐的歌词，换成 Apple Music 那种**一个字一个字亮起来**的样子。
 歌词页和桌面歌词悬浮窗都能用，样式随便你调。
 
-![歌词页](docs/images/lyric.png)
+![歌词页](img/lyric.png)
 
 > ⚠️ 这是一个**非官方**的美化插件，和汽水音乐官方没有任何关系。
 > 它会改动你电脑上的汽水音乐客户端文件，所以有三点要先知道：
@@ -19,11 +19,11 @@
 
 | 歌词页内设置 | 右键菜单 | 设置页「插件」标签 |
 | :---: | :---: | :---: |
-| [![歌词页内设置](docs/images/settings-pane.png)](docs/images/settings-pane.png) | [![右键菜单](docs/images/menu.png)](docs/images/menu.png) | [![设置页插件标签](docs/images/app-settings.png)](docs/images/app-settings.png) |
+| [![歌词页内设置](img/settings-pane.png)](img/settings-pane.png) | [![右键菜单](img/menu.png)](img/menu.png) | [![设置页插件标签](img/app-settings.png)](img/app-settings.png) |
 
 安装程序是图形界面的，会自动找到你的客户端并告诉你能不能用：
 
-[![安装程序](docs/images/setup-gui.png)](docs/images/setup-gui.png)
+[![安装程序](img/setup-gui.png)](img/setup-gui.png)
 
 ---
 
@@ -187,4 +187,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 ## 许可
 
-[MIT](LICENSE)
+[AGPL-3.0-only](LICENSE)
+
+歌词渲染与流体背景来自 [Apple Music-like Lyrics](https://github.com/amll-dev/applemusic-like-lyrics) 的
+`@applemusic-like-lyrics/core`（AGPL-3.0-only），它被打包进了插件产物，所以整个项目跟随同一许可证。
+
+随包分发的其它第三方代码（gl-matrix、@ungap/structured-clone、bezier-easing）以及安装器里内嵌的
+Noto Serif SC 子集字体（SIL OFL 1.1）的声明和全文，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

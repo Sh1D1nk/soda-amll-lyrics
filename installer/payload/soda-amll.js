@@ -1,3 +1,8 @@
+/*! SodaGlow v1.3.2 — https://github.com/Sh1D1nk/soda-amll-lyrics
+ * Licensed under AGPL-3.0-only (see LICENSE).
+ * Bundles @applemusic-like-lyrics/core (AGPL-3.0-only), gl-matrix (MIT),
+ * @ungap/structured-clone (ISC) and bezier-easing (MIT).
+ * Full notices: THIRD_PARTY_NOTICES.md */
 (() => {
   // ../amll/node_modules/gl-matrix/dist/esm/common.js
   var EPSILON = 1e-6;
