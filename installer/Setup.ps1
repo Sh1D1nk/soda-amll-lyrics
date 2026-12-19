@@ -563,6 +563,9 @@ function Start-Job {
   $job = [pscustomobject]@{
     Uninstall = $Uninstall
     AppDir    = $info.AppDir
+    # PSCustomObject 不能事后加新属性：下面 $job.Script = {...} 会抛
+    # 「找不到属性 Script」。这几个字段必须在构造时就全写出来。
+    Script    = $null
     Shell     = $null
     Handle    = $null
     Queue     = New-Object System.Collections.Concurrent.ConcurrentQueue[object]
@@ -808,7 +811,9 @@ $LinkCancel.Add_Click({
 
 $BtnDanger.Add_Click({
   if ($script:busy) { return }
-  Start-Job -Uninstall
+  # Start-Job 的参数是 [bool]$Uninstall，不是 switch ——
+  # 写成 `Start-Job -Uninstall` 会报「缺少参数 Uninstall 的某个参数」
+  Start-Job -Uninstall $true
 })
 
 $win.Add_Closing({
